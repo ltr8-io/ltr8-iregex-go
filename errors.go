@@ -83,13 +83,20 @@ type CategoryError struct {
 	Answer string
 }
 
-// Error names the code point and the answer, which is shown as Go quotes it and cut at 64 bytes.
+// Error names the code point and the answer, in single quotes. The answer is shown as a pattern is
+// in a message: at most 64 code points, each byte that is no UTF-8 and each control character as an
+// escape, and "..." where it goes on. It is never cut between the bytes of a character.
 func (e *CategoryError) Error() string {
-	answer := e.Answer
-	cut := ""
-	if len(answer) > 64 {
-		answer, cut = answer[:64], "..."
+	var b strings.Builder
+	b.WriteString("the general category source returned '")
+	d := decode(e.Answer, shownLength)
+	for _, el := range d.elems {
+		writeElem(&b, el)
 	}
-	return "the general category source returned " + strconv.Quote(answer) + cut + " for U+" +
-		upperHex(uint32(e.Rune), 4) + ", which is not a two-letter general category other than Cs"
+	if d.more {
+		b.WriteString("...")
+	}
+	b.WriteString("' for U+" + upperHex(uint32(e.Rune), 4) +
+		", which is not a two-letter general category other than Cs")
+	return b.String()
 }

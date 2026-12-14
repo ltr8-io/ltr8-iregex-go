@@ -2,6 +2,7 @@ package iregex_test
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"strings"
 	"testing"
@@ -114,6 +115,12 @@ func TestAMatchHoldsBoundedMemory(t *testing.T) {
 			return after.TotalAlloc - before.TotalAlloc
 		}
 		short := allocated(strings.Repeat("ab", 8))
+		// What a match may take is four lists of the program's size, of 4 bytes an instruction,
+		// and not a multiple of it: the growth alone below would not see lists too large.
+		if ceiling := uint64(16*iregex.ProgramSize(re) + 2048); short > ceiling {
+			t.Errorf("%q: %d bytes for a program of %d instructions, over %d", pattern, short,
+				iregex.ProgramSize(re), ceiling)
+		}
 		long := allocated(strings.Repeat("ab", 500000))
 		if long > short+4096 {
 			t.Errorf("%q: %d bytes for 16 characters, %d for a million", pattern, short, long)
@@ -159,5 +166,64 @@ func TestACopyOfNothingCostsTheQuantityNothing(t *testing.T) {
 	}
 	if got := iregex.ProgramSize(re); got != 199999 {
 		t.Errorf("%d instructions", got)
+	}
+	// A body that makes nothing is copied no number of times, whatever the quantity: the copies
+	// made are counted, and a loop over 2,147,483,647 would be seen there and not on a clock.
+	for _, pattern := range []string{"(){2147483647}", "(){2147483647,}",
+		"(){2147483647}a"} {
+		re := mustParse(t, pattern)
+		if copies := iregex.Copies(re); copies > int64(iregex.ProgramSize(re)) {
+			t.Errorf("%q: %d copies for a program of %d instructions", pattern, copies,
+				iregex.ProgramSize(re))
+		}
+	}
+}
+
+// A class's categories are one set, and a character's category is found once, so a step costs what
+// the program's size bounds, however many categories its classes name.
+func TestAStepCostsTheProgramNotTheCategoriesItsClassesName(t *testing.T) {
+	pattern := "([^" + strings.Repeat(`\p{Cn}`, 165) + "]?){99999}" // 1,003 bytes, no option.
+	if len(pattern) != 1003 {
+		t.Fatalf("the pattern is %d bytes", len(pattern))
+	}
+	parser, err := iregex.NewParser(iregex.ParserOptions{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	re, err := parser.Parse(pattern)
+	if err != nil {
+		t.Fatal(err)
+	}
+	size := int64(iregex.ProgramSize(re))
+	if size < 150000 {
+		t.Fatalf("the program has %d instructions: the pattern is no longer the worst case", size)
+	}
+	// What a step may cost: each instruction visited once as it is added and once as it is read,
+	// and a category found by at most the 29 tables, once.
+	ceiling := 2*size + 29
+	_, one := iregex.Work(re, "a")
+	_, three := iregex.Work(re, "aaa")
+	if step := (three - one) / 2; step > ceiling {
+		t.Errorf("a step costs %d, over %d for a program of %d instructions", step, ceiling, size)
+	}
+	// The same on a character of the last category tried, and on a string of other kinds.
+	_, other := iregex.Work(re, "aé\U0001f600\U000e0080")
+	if other > 4*ceiling+one {
+		t.Errorf("four steps cost %d", other)
+	}
+}
+
+// The counter of generations of a match wraps after 2^32 code points, and the marks it clears then
+// are the ones an old generation left. A mark that is left would stop the match at an instruction
+// that nothing has reached in this generation.
+func TestTheMarksAreClearedWhenTheGenerationsWrap(t *testing.T) {
+	re := mustParse(t, "(a|b)*c")
+	for _, gen := range []uint32{math.MaxUint32 - 3, math.MaxUint32 - 1, math.MaxUint32} {
+		for _, input := range []string{"c", "abc", "ababababc", "ab"} {
+			want := input != "ab"
+			if got := iregex.MatchAfterGeneration(re, input, gen, 1); got != want {
+				t.Errorf("generation %d, %q: got %v", gen, input, got)
+			}
+		}
 	}
 }

@@ -40,7 +40,7 @@ Of the project's rules, three bear on every change here:
 
 ## History
 
-The library was written from RFC 9485 and the hub's conformance suite, at its commit `5fcd021`,
+The library was written from RFC 9485 and the hub's conformance suite, at its commit `69afcc9`,
 and from no other port's code. Its answers that the suite does not state, and what it does
 differently from the other ports, are in the README and below (Its design in Go).
 
@@ -120,8 +120,8 @@ Go.
 Each is easy to break silently; the test that holds it is named.
 
 - **Every case of the hub's suite runs and passes**, but those that hold a lone surrogate, which a
-  Go string cannot hold, and the counts are asserted (`TestHub`): 16,134 cases in 11 files, 3,317
-  skipped by the contract's rule for arrays, 12,817 run. Two of the cases run are held to the
+  Go string cannot hold, and the counts are asserted (`TestHub`): 16,515 cases in 11 files, 3,317
+  skipped by the contract's rule for arrays, 13,198 run. Two of the cases run are held to the
   port's rule for a `MaxLength` of 0 instead of the hub's, which refuses it (below).
   `suite_test.go` reads a hub's suite and knows nothing of the library.
 - **The reader fails what is wrong**: a planted wrong position, description, message, verdict,
@@ -140,7 +140,8 @@ Each is easy to break silently; the test that holds it is named.
   the first, whatever else is wrong; an input holding one matches nothing; the message shows it as
   `\xNN` and counts it once (`utf8_test.go`).
 - **The expansion limit is 200,000 instructions, the accepting one included**, charged where each
-  instruction and each copy is made, so that a refusal names the construct that crosses it: the
+  instruction and each copy is made, so that a refusal names the construct that crosses it. The
+  count is the suite's README's, in The size of a pattern, and What is read before what. The
   suite's `limits` and `quantifiers` families and `TestTheProgramIsAtMostTheLimit`. The program has
   exactly the instructions charged (`compile` panics otherwise).
 - **A copy of an atom is made by moving the first copy's instructions, never by walking the tree
@@ -162,18 +163,19 @@ Each is easy to break silently; the test that holds it is named.
   `TestAnInputThatIsNoUTF8IsNeverAskedAbout`).
   The suite's shared source fails a question outside a match (`TestHub`).
 - **All 29 categories answer rightly, `Cn` included**: one category for every scalar value, the
-  groups as `unicode` has them, and `Cn` what no other holds
+  groups as `unicode` has them, and `Cn` the table `unicode.Cn`
   (`TestEveryCategoryAnswersRightlyByTheHost`, `TestTheHostCategoriesPartitionTheScalarValues`).
 - **A source's answer that is no two-letter category other than `Cs` is a `*CategoryError`**,
-  panicked by `Matches` and returned by `MatchesErr`; the source's own panic is not caught
+  panicked by `Matches`, which has no error to return; the source's own panic is not caught
   (`TestABadAnswerIsACategoryError`, `TestASourceThatPanicsIsNotCaught`).
-- **The zero value of each exported type is of use**, and a nil `*Regexp` is the empty pattern
-  (`TestZeroValues`).
+- **The zero value of each exported type is of use**, the zero `Regexp` is the empty pattern, and
+  `Matches` on a nil `*Regexp` panics, as the standard library's does, so that an ignored error
+  is seen (`TestZeroValues`, `TestAnIgnoredErrorIsSeenAsANilPanic`).
 - **A `Regexp` and a `Parser` never change and are safe between goroutines**; the race detector runs
   in CI (`TestAMatchIsSafeBetweenGoroutines`, `TestAParsedPatternDoesNotChange`).
 - **No dependency outside the standard library, and no `regexp` in the library**
   (`TestNoDependencyAndNoRegexp`).
-- **The README's examples are the example tests** (`example_test.go`).
+- **The README's examples are the example tests** (`TestReadmeExamplesAreRun`).
 
 ## Its design in Go
 
@@ -184,16 +186,22 @@ hub's to record, in its `docs/differences.md`.
   `Parser` made by `NewParser(ParserOptions{…})` is the Java's and the TypeScript's, and the zero
   `Parser` and the function `Parse` read under the defaults.
 - A category source is `func(rune) string` answering the two-letter alias, as the TypeScript's
-  does. The default is package `unicode`'s tables, tested for the category asked and never
-  classifying a code point further than the pattern needs; `Cn` is what none of the others holds.
+  does. The default is package `unicode`'s tables, `unicode.Cn` for `Cn`.
+- A class's categories are read into one set of the 29 when the pattern is parsed, `\P` as the
+  complement of `\p`, and a code point's category is found once at a place in the string, however
+  many tests of a category are live there. A step then costs what the program's size bounds, and
+  never the number of categories a class names
+  (`TestAStepCostsTheProgramNotTheCategoriesItsClassesName`).
 - A bad answer is a `*CategoryError`. Go has no exception and `Matches` answers a boolean, so
   `Matches` panics with the error, as the standard library panics where a caller breaks a
-  function's contract, and `MatchesErr` returns it.
+  function's contract. There is no second method that returns it: a method can be added later and
+  not removed.
 - A `MaxLength` of 0 is one not set, as in ltr8-number-go: options are a struct whose 0 is the
   default. The hub's suite refuses it, so two cases are held to this rule (`TestHub`).
 - A length is `len(pattern)`, which is the bytes of UTF-8 the contract counts.
 - A pattern or a string that is no UTF-8 is answered as the hub's README, A string that is no UTF-8,
   says.
-- `Regexp` has a first field `_ [0]func()`, so that `==` does not compile.
+- A `Regexp` cannot be compared with `==`, for it holds the source, a func, which makes the type
+  not comparable (`TestARegexpIsNotComparable` holds it, whatever the field is that does so).
 - The matcher is a Pike simulation of the program by sets of instructions, whose lists are the
   size of the program, with no path by bits for a small program.

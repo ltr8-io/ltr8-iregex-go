@@ -59,16 +59,22 @@ type alt struct {
 
 type rng struct{ lo, hi rune }
 
-type catItem struct {
-	mask    uint32
-	negated bool
-}
+// allCategories is the bits of the 29 two-letter categories.
+const allCategories = 1<<29 - 1
 
-// A class is a set of code points, or its complement.
+// A class is a set of code points, or its complement. Its categories are one set of the 29, \P{..}
+// being the complement of \p{..}, so that a code point's category is found once and tested once.
 type class struct {
 	negated bool
 	ranges  []rng // Sorted and disjoint.
-	cats    []catItem
+	mask    uint32
+}
+
+func categorySet(mask uint32, negated bool) uint32 {
+	if negated {
+		return ^mask & allCategories
+	}
+	return mask
 }
 
 func (c *class) hasRange(r rune) bool {
@@ -176,7 +182,7 @@ type escape struct {
 
 func (e escape) atom(pos int) atom {
 	if e.isCat {
-		return atom{kind: atomClass, class: &class{cats: []catItem{{e.mask, e.negated}}}, pos: pos}
+		return atom{kind: atomClass, class: &class{mask: categorySet(e.mask, e.negated)}, pos: pos}
 	}
 	return atom{kind: atomRune, r: e.r, pos: pos}
 }
@@ -347,7 +353,7 @@ func parseClass(p []rune, open int) (*class, int, *fault) {
 			return nil, 0, f
 		}
 		if isCat != nil {
-			cl.cats = append(cl.cats, *isCat)
+			cl.mask |= categorySet(isCat.mask, isCat.negated)
 			i = next
 			continue
 		}
@@ -384,7 +390,7 @@ func parseClass(p []rune, open int) (*class, int, *fault) {
 }
 
 // classChar reads a member of a class at i: a code point, an escape, or a category escape.
-func classChar(p []rune, i int) (r rune, next int, cat *catItem, f *fault) {
+func classChar(p []rune, i int) (r rune, next int, cat *escape, f *fault) {
 	switch p[i] {
 	case '\\':
 		e, next, f := parseEscape(p, i, true)
@@ -392,7 +398,7 @@ func classChar(p []rune, i int) (r rune, next int, cat *catItem, f *fault) {
 			return 0, 0, nil, f
 		}
 		if e.isCat {
-			return 0, next, &catItem{e.mask, e.negated}, nil
+			return 0, next, &e, nil
 		}
 		return e.r, next, nil, nil
 	case '[':

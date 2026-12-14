@@ -226,10 +226,10 @@ func (q *refParser) category() (*inode, bool) {
 	return &inode{kind: "set", members: func(r rune) bool { return refCategory(name, r) != negated }}, true
 }
 
-// refCategory is the host's category by package unicode's tables, as the standard names them. Go's
-// table C holds the unassigned code points too, so Cn is what none of the others holds, and C is
-// Cc, Cf, Cn and Co: everything that is no letter, mark, number, punctuation, symbol or separator,
-// but the surrogates.
+// refCategory is the host's category by package unicode's tables, as the standard names them. It
+// derives Cn another way than the library, which reads unicode.Cn: Cn is what none of the other
+// categories holds, and C is Cc, Cf, Cn and Co, everything that is no letter, mark, number,
+// punctuation, symbol or separator, but the surrogates. The two agree, or the tests fail.
 func refCategory(name string, r rune) bool {
 	inLetterToSymbol := unicode.In(r, unicode.L, unicode.M, unicode.N, unicode.P, unicode.S, unicode.Z)
 	switch name {
@@ -487,7 +487,7 @@ func mutate(rng *rand.Rand, pattern string) string {
 }
 
 func randomInput(rng *rand.Rand) string {
-	letters := []string{"a", "b", "c", "é", "😀", "-", "\n", "1", "A", "͸", "", "."}
+	letters := []string{"a", "b", "c", "é", "😀", "-", "\n", "1", "A", "͸", "", ".", "\a", "\U000e0080", "\uffff"}
 	var b strings.Builder
 	for n := rng.IntN(7); n > 0; n-- {
 		b.WriteString(letters[rng.IntN(len(letters))])
@@ -553,15 +553,11 @@ func TestRandomPatternsAgainstTheReference(t *testing.T) {
 // two readings above decide.
 func TestRandomPatternsAgainstTheStandardLibrary(t *testing.T) {
 	rng := rand.New(rand.NewPCG(9485, 2))
-	compared := 0
+	compared, ofOther := 0, 0
 	for n := 0; n < 5000; n++ {
 		pattern := randomPattern(rng, 0)
 		re, err := iregex.Parse(pattern)
 		if err != nil {
-			continue
-		}
-		// RE2 has no \p{Cn}, and its \p{C} is another set than I-Regexp's.
-		if strings.Contains(pattern, `{C`) {
 			continue
 		}
 		if strings.Contains(pattern, ".") {
@@ -578,9 +574,12 @@ func TestRandomPatternsAgainstTheStandardLibrary(t *testing.T) {
 			}
 		}
 		compared++
+		if strings.Contains(pattern, `{C`) {
+			ofOther++
+		}
 	}
-	if compared < 1000 {
-		t.Errorf("only %d patterns were compared", compared)
+	if compared < 1000 || ofOther < 20 {
+		t.Errorf("only %d patterns were compared, %d of them naming a category of Other", compared, ofOther)
 	}
 }
 
@@ -596,7 +595,7 @@ func FuzzAgainstTheReference(f *testing.F) {
 			var constraint *iregex.ConstraintError
 			switch {
 			case asSyntax(err, &syntax):
-				if syntax.Position < 0 || syntax.Position > utf8.RuneCountInString(pattern)+len(pattern) {
+				if syntax.Position < 0 || syntax.Position > utf8.RuneCountInString(pattern) {
 					t.Fatalf("position %d of %q", syntax.Position, pattern)
 				}
 				_ = syntax.Error()

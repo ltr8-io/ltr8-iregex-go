@@ -15,7 +15,26 @@ func ProgramSize(r *Regexp) int {
 	return len(prog.insts)
 }
 
+// Copies is the times a body was copied to make the program.
+func Copies(r *Regexp) int64 {
+	prog, _ := r.program()
+	return prog.copies
+}
+
 // InHostCategory says whether the host's data puts r in the category or group a pattern may name.
 func InHostCategory(r rune, name string) bool {
-	return inDefault(r, categoryMasks[name])
+	id, _ := defaultCategory(r)
+	return categoryMasks[name]&(1<<id) != 0
+}
+
+// MatchAfterGeneration is a match whose counter of generations stands at gen where it starts, and
+// whose marks all hold stale, as those of a match that has run for 2^32 steps would.
+func MatchAfterGeneration(r *Regexp, s string, gen, stale uint32) bool {
+	prog, source := r.program()
+	m := newMatcher(prog, source)
+	m.gen = gen
+	for i := range m.mark {
+		m.mark[i] = stale
+	}
+	return m.run(s)
 }

@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"testing"
 	"unicode"
+	"unicode/utf8"
 
 	iregex "github.com/ltr8-io/ltr8-iregex-go"
 )
@@ -152,7 +153,13 @@ func TestASourceIsAskedOnlyWhileMatchingAndAboutCodePoints(t *testing.T) {
 			t.Errorf("asked about %U outside a match", r)
 		}
 		asked = append(asked, r)
-		return "Lu"
+		switch r {
+		case 'A':
+			return "Lu"
+		case 0x1f600:
+			return "So"
+		}
+		return "Ll"
 	}})
 	if err != nil {
 		t.Fatal(err)
@@ -165,20 +172,36 @@ func TestASourceIsAskedOnlyWhileMatchingAndAboutCodePoints(t *testing.T) {
 		t.Fatalf("asked %v while parsing", asked)
 	}
 	matching.Store(true)
-	re.Matches("A\U0001f600xxé")
+	if !re.Matches("A\U0001f600xxé") {
+		t.Error("the string does not match")
+	}
 	matching.Store(false)
 	for _, r := range asked {
 		if 0xd800 <= r && r <= 0xdfff || !slices.Contains([]rune("A\U0001f600é"), r) && r != 'x' {
 			t.Errorf("asked about %U", r)
 		}
 	}
-	// One question a code point, however many tests of a category the step holds.
-	counts := map[rune]int{}
-	for _, r := range asked {
-		counts[r]++
+	// One question for a place in the string where a test of a category is live, however many tests
+	// the place holds: the class holds two at the second place, and \P{Nd} and x* are live at the
+	// third and the fourth.
+	if want := []rune("A\U0001f600xxé"); !slices.Equal(asked, want) {
+		t.Errorf("asked about %q, want %q", string(asked), string(want))
 	}
-	if counts['x'] > 2 {
-		t.Errorf("x was asked about %d times for 2 steps", counts['x'])
+}
+
+func TestAMatchGoesOnNoFurtherAfterABadAnswer(t *testing.T) {
+	calls := 0
+	parser, _ := iregex.NewParser(iregex.ParserOptions{GeneralCategory: func(rune) string {
+		calls++
+		return "Letter"
+	}})
+	// The thread for a is alive when the first answer is bad, and would go on asking at each place.
+	re, _ := parser.Parse(`(\p{L}|a)+`)
+	if ok, err := matchOrError(re, strings.Repeat("a", 100)); ok || err == nil {
+		t.Errorf("got %v, %v", ok, err)
+	}
+	if calls != 1 {
+		t.Errorf("the source was asked %d times after its first bad answer", calls)
 	}
 }
 
@@ -192,15 +215,16 @@ func TestABadAnswerIsACategoryError(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		ok, err := re.MatchesErr("é")
+		ok, err := matchOrError(re, "é")
 		var bad *iregex.CategoryError
 		if !errors.As(err, &bad) || ok || bad.Rune != 'é' || bad.Answer != answer {
 			t.Errorf("%q: got %v, %v", answer, ok, err)
 			continue
 		}
-		if !strings.HasPrefix(bad.Error(), "the general category source returned ") ||
-			!strings.HasSuffix(bad.Error(), " for U+00E9, which is not a two-letter general category other than Cs") {
-			t.Errorf("message %q", bad.Error())
+		shown := strings.ReplaceAll(answer, "\xff", `\xFF`) // A byte that is no UTF-8 is an escape.
+		if want := "the general category source returned '" + shown + "' for U+00E9, " +
+			"which is not a two-letter general category other than Cs"; bad.Error() != want {
+			t.Errorf("message %q, want %q", bad.Error(), want)
 		}
 		func() {
 			defer func() {
@@ -213,7 +237,7 @@ func TestABadAnswerIsACategoryError(t *testing.T) {
 		}()
 		// A pattern with no category never asks.
 		plain, _ := parser.Parse(`[a-z]`)
-		if ok, err := plain.MatchesErr("a"); !ok || err != nil {
+		if ok, err := matchOrError(plain, "a"); !ok || err != nil {
 			t.Errorf("a: %v, %v", ok, err)
 		}
 	}
@@ -227,12 +251,49 @@ func TestASourceThatPanicsIsNotCaught(t *testing.T) {
 			t.Error("the source's panic was changed or swallowed")
 		}
 	}()
-	re.MatchesErr("a")
+	re.Matches("a")
 }
 
-func TestAMessageForALongAnswerIsCut(t *testing.T) {
-	e := &iregex.CategoryError{Rune: 0x1f600, Answer: strings.Repeat("x", 100) + "\n"}
-	if msg := e.Error(); len(msg) > 200 || strings.Contains(msg, "\n") || !strings.Contains(msg, "U+1F600") {
-		t.Errorf("message %q", msg)
+func TestAMessageForALongAnswerIsCutAtACharacter(t *testing.T) {
+	const tail = "' for U+1F600, which is not a two-letter general category other than Cs"
+	const head = "the general category source returned '"
+	for _, tc := range []struct{ answer, shown string }{
+		{strings.Repeat("x", 100) + "\n", strings.Repeat("x", 64) + "..."},
+		{strings.Repeat("x", 64), strings.Repeat("x", 64)},
+		{strings.Repeat("x", 65), strings.Repeat("x", 64) + "..."},
+		// Each é is two bytes, and the cut is after 64 of them, never between the two.
+		{strings.Repeat("é", 70), strings.Repeat("é", 64) + "..."},
+		{"x\n\u202e\xff", `x\u000A\u202E\xFF`},
+		{"", ""},
+	} {
+		e := &iregex.CategoryError{Rune: 0x1f600, Answer: tc.answer}
+		if got, want := e.Error(), head+tc.shown+tail; got != want {
+			t.Errorf("%q: got %q, want %q", tc.answer, got, want)
+		}
+		if !utf8.ValidString(e.Error()) {
+			t.Errorf("%q: the message is no UTF-8", tc.answer)
+		}
 	}
+}
+
+func TestACategoryTestIsWork(t *testing.T) {
+	_, plain := iregex.Work(mustParse(t, "[a]"), "a")
+	_, categorised := iregex.Work(mustParse(t, `\p{L}`), "a")
+	if categorised <= plain {
+		t.Errorf("a category test cost %d, a character %d", categorised, plain)
+	}
+}
+
+// matchOrError is Matches with the panic of a bad answer turned into the error it carries.
+func matchOrError(re *iregex.Regexp, s string) (ok bool, err error) {
+	defer func() {
+		if p := recover(); p != nil {
+			bad, isBad := p.(*iregex.CategoryError)
+			if !isBad {
+				panic(p)
+			}
+			ok, err = false, bad
+		}
+	}()
+	return re.Matches(s), nil
 }

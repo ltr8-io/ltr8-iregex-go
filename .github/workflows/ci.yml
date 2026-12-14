@@ -59,7 +59,9 @@ jobs:
 
       # By default Go may spend a minute on shortening one text, and the run would ask little else.
       - name: Fuzz
-        run: go test -run '^$' -fuzz '^FuzzAgainstTheReference$' -fuzztime 30s -fuzzminimizetime 10x .
+        run: |
+          go test -run '^$' -fuzz '^FuzzAgainstTheReference$' \
+            -fuzztime 30s -fuzzminimizetime 10x .
 
       # Where an int has 32 bits.
       - name: Test on a 32-bit platform

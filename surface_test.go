@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -18,14 +19,12 @@ import (
 
 func TestZeroValues(t *testing.T) {
 	var zero iregex.Regexp
+	if !zero.Matches("") || zero.Matches("a") || zero.Pattern() != "" || zero.String() != "" {
+		t.Error("the zero Regexp is not the empty pattern")
+	}
 	var none *iregex.Regexp
-	for name, re := range map[string]*iregex.Regexp{"zero": &zero, "nil": none} {
-		if !re.Matches("") || re.Matches("a") || re.Pattern() != "" || re.String() != "" {
-			t.Errorf("%s is not the empty pattern", name)
-		}
-		if ok, err := re.MatchesErr(""); !ok || err != nil {
-			t.Errorf("%s: %v, %v", name, ok, err)
-		}
+	if none.Pattern() != "" || none.String() != "" {
+		t.Error("a nil *Regexp has a pattern")
 	}
 	var p iregex.Parser
 	re, err := p.Parse("[a-z]{2}")
@@ -76,6 +75,28 @@ func TestOptions(t *testing.T) {
 		var constraint *iregex.ConstraintError
 		if err != nil && (errors.As(err, &syntax) || errors.As(err, &constraint)) {
 			t.Errorf("%+v: options are refused with neither of the pattern's errors", tc.options)
+		}
+	}
+	// What is refused is named with the value passed, and with the bound it broke.
+	for _, tc := range []struct {
+		options iregex.ParserOptions
+		want    []string
+	}{
+		{iregex.ParserOptions{MaxLength: 9000}, []string{"MaxLength is 9000", "8192", "1024"}},
+		{iregex.ParserOptions{MaxLength: -7}, []string{"MaxLength is -7"}},
+		{iregex.ParserOptions{MinLength: -5}, []string{"MinLength is -5"}},
+		{iregex.ParserOptions{MinLength: 2000, MaxLength: 1500}, []string{"MinLength is 2000", "MaxLength, which is 1500"}},
+		{iregex.ParserOptions{MinLength: 3000}, []string{"MinLength is 3000", "MaxLength, which is 1024"}},
+	} {
+		_, err := iregex.NewParser(tc.options)
+		if err == nil {
+			t.Errorf("%+v: no error", tc.options)
+			continue
+		}
+		for _, want := range tc.want {
+			if !strings.Contains(err.Error(), want) {
+				t.Errorf("%+v: %q does not say %q", tc.options, err, want)
+			}
 		}
 	}
 	// A 0 is not set, where the other ports refuse it.
@@ -130,10 +151,11 @@ func TestAnErrorHoldsThePatternWhole(t *testing.T) {
 	if !errors.As(err, &syntax) || syntax.Pattern != long || syntax.Position != 100 {
 		t.Fatalf("%v", err)
 	}
-	if want := `'\d' is not a valid I-Regexp escape (at position 100 in "` + strings.Repeat("a", 32) +
-		`\d` + strings.Repeat("b", 30) + `...")`; !strings.Contains(syntax.Error(), "...") ||
-		len(syntax.Error()) > len(want)+8 {
-		t.Errorf("the excerpt: %q", syntax.Error())
+	// The 64 code points from max(0, min(100-32, 202-64)) = 68, each end cut off marked.
+	want := `'\d' is not a valid I-Regexp escape (at position 100 in "...` + strings.Repeat("a", 32) +
+		`\d` + strings.Repeat("b", 30) + `...")`
+	if syntax.Error() != want {
+		t.Errorf("the excerpt:\n got %q\nwant %q", syntax.Error(), want)
 	}
 	// The position is in code points: no byte offset.
 	_, err = iregex.Parse("é😀\\d")
@@ -237,5 +259,33 @@ func TestTheCategoriesAreTheHubs(t *testing.T) {
 	got[0] = "changed"
 	if iregex.Categories()[0] != "Lu" {
 		t.Error("Categories shares its slice")
+	}
+}
+
+func TestAnIgnoredErrorIsSeenAsANilPanic(t *testing.T) {
+	re, err := iregex.Parse(`\d`) // Refused, and the error ignored by the caller below.
+	if err == nil || re != nil {
+		t.Fatalf("got %v, %v", re, err)
+	}
+	for _, s := range []string{"", "a"} {
+		func() {
+			defer func() {
+				if recover() == nil {
+					t.Errorf("Matches(%q) on a nil *Regexp did not panic", s)
+				}
+			}()
+			re.Matches(s)
+		}()
+	}
+}
+
+// Two Regexps that answer alike may differ inside, so that == on them is no question to ask: it
+// does not compile, which reflect reads as a type that is not comparable.
+func TestARegexpIsNotComparable(t *testing.T) {
+	if reflect.TypeFor[iregex.Regexp]().Comparable() {
+		t.Error("two Regexps can be compared with ==")
+	}
+	if !reflect.TypeFor[*iregex.Regexp]().Comparable() {
+		t.Error("a pointer to a Regexp is a pointer")
 	}
 }

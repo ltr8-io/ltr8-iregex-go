@@ -3,6 +3,11 @@ package iregex
 // The automaton: a program of instructions that a match steps through all at once. Its size is
 // what a pattern expands to, and is limited, so that no pattern costs a match more than the limit
 // at each character of the input.
+//
+// The instructions are counted as the suite's README says, in The size of a pattern: what each
+// construct costs, the order they are charged in, and the place each is charged to. The compiler
+// charges as that table does, and refuses at the place the first instruction past the limit is
+// charged to.
 
 type opcode uint8
 
@@ -27,6 +32,9 @@ const maxInstructions = 200_000
 type program struct {
 	insts   []inst
 	classes []*class
+	// copies is the times a body was copied while the program was made, which the tests hold to the
+	// size of the program: a body that makes nothing is copied no number of times.
+	copies int64
 }
 
 var emptyProgram = &program{insts: []inst{{op: opMatch}}}
@@ -42,6 +50,7 @@ type compiler struct {
 	cost    int64
 	failed  bool
 	failPos int
+	copies  int64
 }
 
 // compile makes the program of a tree, or says where its expansion passes the limit.
@@ -55,7 +64,7 @@ func compile(root *alt) (*program, *fault) {
 	if int64(len(c.prog)) != c.cost {
 		panic("iregex: the instructions made and the cost charged disagree")
 	}
-	return &program{insts: c.prog, classes: c.classes}, nil
+	return &program{insts: c.prog, classes: c.classes, copies: c.copies}, nil
 }
 
 func (c *compiler) charge(n int64, pos int) bool {
@@ -132,6 +141,7 @@ func (c *compiler) emitAtom(a *atom) {
 // copyOf appends a copy of the instructions from s to e, whose jumps stay within them or leave by
 // going to e.
 func (c *compiler) copyOf(s, e int) {
+	c.copies++
 	shift := int32(len(c.prog) - s)
 	for k := s; k < e; k++ {
 		in := c.prog[k]

@@ -10,8 +10,8 @@ lookaround or anchors, so every pattern is a regular language. That is what lets
 in time linear in the input, with no backtracking, at a cost per code point that the size of the
 compiled pattern bounds (see [Rules a newcomer meets](#rules-a-newcomer-meets)).
 
-It is not package `regexp`, and does not wrap it. `regexp` accepts much that I-Regexp refuses and
-has no `\p{Cn}`, takes a carriage return with its `.`, and reads `^` and `$` as anchors; this
+It is not package `regexp`, and does not wrap it. `regexp` accepts much that I-Regexp refuses,
+takes a carriage return with its `.`, and reads `^` and `$` as anchors; this
 library refuses everything outside the RFC's grammar. It does not search within a string, capture
 groups or replace text.
 
@@ -71,7 +71,6 @@ if syntax, ok := errors.AsType[*iregex.SyntaxError](err); ok {
 | Parse a pattern | `iregex.Parse(pattern)`, answering a `*Regexp` and an `error` |
 | Parse with a least or a greatest length, or your categories | `iregex.NewParser(iregex.ParserOptions{…})`, then `parser.Parse(pattern)` |
 | Test a whole string | `(*Regexp).Matches(s)` |
-| Test, and have a bad source of categories returned | `(*Regexp).MatchesErr(s)` |
 | Get the pattern back | `(*Regexp).Pattern()`, and `String()` |
 | Where and why a pattern was refused | `(*SyntaxError).Position`, `Description`, `Error()` |
 | The pattern refused, whole | `SyntaxError.Pattern`, `ConstraintError.Pattern` |
@@ -86,11 +85,12 @@ What Go asks of a value besides:
 - Both refusals are pointers to their types, which `errors.As` and `errors.AsType` find. Neither is
   a version of the other.
 - A `Regexp` is immutable and may be used by many goroutines at once, as may a `Parser`. Their zero
-  values are of use: the zero `Parser` reads under the defaults, and the zero `Regexp`, like a nil
-  `*Regexp`, is the empty pattern, which only the empty string matches. A `Regexp` cannot be
-  compared with `==`: two that answer alike may differ inside.
-- Nothing panics on any pattern or any string. `Matches` panics for one reason alone: a source of
-  categories that you pass answered something that is no category (see
+  values are of use: the zero `Parser` reads under the defaults, and the zero `Regexp` is the empty
+  pattern, which only the empty string matches. A nil `*Regexp` is no value: `Matches` panics on
+  it, as the standard library's does, so that an ignored error from `Parse` is seen. A `Regexp`
+  cannot be compared with `==`: two that answer alike may differ inside.
+- Nothing panics on any pattern or any string. `Matches` panics for two reasons alone: a nil
+  `*Regexp`, and a source of categories that you pass answered something that is no category (see
   [Supplying the categories](#supplying-the-categories)).
 
 ## The length of a pattern
@@ -239,9 +239,8 @@ the reverse for a pattern that names `Cn` or a negated category. A pattern holdi
 `\P{..}` answers the same on every Go. Where two programs must agree on a pattern that does, build
 them with the same Go, or give both the same source.
 
-Package `unicode` has no table of `Cn`. The library answers it as the code points that none of the
-other 28 categories holds, surrogates aside, so the noncharacters, the unassigned code points of
-every plane and `Cn` itself are one and the same set, in every version.
+`Cn` is package `unicode`'s own table `unicode.Cn`, the unassigned code points and the
+noncharacters, with the surrogates left out, as the standard library's `regexp` reads `\p{Cn}`.
 
 ### Supplying the categories
 
@@ -258,28 +257,27 @@ UTF-8.
 
 **An answer that is no two-letter category other than `Cs`** is a refusal of the source, not of the
 pattern. It is `"Cs"`, a one-letter group such as `"L"`, and any other string, the empty one too.
-Go has no exception, and `Matches` answers a boolean, so there are two reads, as the standard
-library has `Must` beside what returns an error:
-
-- `Matches(s)` panics with a `*CategoryError` that names the code point and the answer, which only
-  a source you passed can cause, and which no pattern and no string can. The panic is a bug in the
-  source, as a bad `less` function is in `sort`.
-- `MatchesErr(s)` returns the same `*CategoryError`, and `false`.
+`Matches` answers a boolean and has no error to return, so it panics with a `*CategoryError` that
+names the code point and the answer. Only a source you passed can cause it, and no pattern and no
+string can. The panic is a bug in the source, as a bad `less` function is in `sort`.
 
 ```go
 broken := func(rune) string { return "Letter" }
 parser, _ := iregex.NewParser(iregex.ParserOptions{GeneralCategory: broken})
 re, _ := parser.Parse(`\p{L}+`)
 
-ok, err := re.MatchesErr("é")
-fmt.Println(ok)
-fmt.Println(err)
+defer func() {
+	var bad *iregex.CategoryError
+	fmt.Println(errors.As(recover().(error), &bad))
+	fmt.Println(bad)
+}()
+re.Matches("é")
 // Output:
-// false
-// the general category source returned "Letter" for U+00E9, which is not a two-letter general category other than Cs
+// true
+// the general category source returned 'Letter' for U+00E9, which is not a two-letter general category other than Cs
 ```
 
-A panic of the function itself propagates from both unchanged.
+A panic of the function itself propagates unchanged.
 
 ## Rules a newcomer meets
 
@@ -320,7 +318,10 @@ A panic of the function itself propagates from both unchanged.
   one included. A character, `.`, a class or a category escape is one instruction, so `a{199999}`
   is the longest run of one character, and `a{200000}`, `a{0,1000000}` and `(a{1000}){1000}` are
   refused ("pattern expands to too many states to compile") at the construct whose repetition
-  crosses the limit. The limit is fixed. A quantity above 2,147,483,647 is refused too.
+  crosses the limit. What each construct costs, in what order, and where a refusal is placed are
+  the suite's README's, in
+  [The size of a pattern](https://github.com/ltr8-io/ltr8-iregex/blob/main/conformance/cases/README.md#the-size-of-a-pattern).
+  The limit is fixed. A quantity above 2,147,483,647 is refused too.
 - **A pattern that nests too deeply is refused at parse.** Groups nest at most 1,000 deep; a deeper
   pattern is refused ("groups are nested too deeply") at the `(` that passes the limit. The limit is
   fixed, and bounds the depth of the library's own recursion.
@@ -330,6 +331,12 @@ A panic of the function itself propagates from both unchanged.
   costs a few dozen. A caller that takes both patterns and strings from untrusted sources must
   therefore bound the length of the string too, as it must bound a pattern's cost, which this
   library does at 200,000.
+- **A parsed `Regexp` keeps its program, 16 bytes an instruction.** The largest, `a{199999}` of
+  200,000 instructions, keeps 3.7 MB, measured on Go 1.27 after a collection; `(a|b){1000}c` of
+  4,002 keeps 79 KB; a usual field pattern keeps a few hundred bytes. Parsing allocates more than it
+  keeps, while the program grows and is copied for a repeated atom: 18 MB in all for `a{199999}`,
+  260 KB for `(a|b){1000}c`. The memory is garbage once the parse returns, so a program that
+  parses patterns from untrusted sources should bound their number as it bounds their length.
 - **A match holds a few lists the size of the program**, whatever the length of the string: about
   four megabytes for the largest program, and a few hundred bytes for a usual pattern. Nothing is
   kept from one call to the next.

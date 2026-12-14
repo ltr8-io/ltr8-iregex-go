@@ -1,7 +1,6 @@
 package iregex
 
 import (
-	"errors"
 	"fmt"
 	"strconv"
 	"unicode/utf8"
@@ -42,10 +41,10 @@ func NewParser(options ParserOptions) (Parser, error) {
 		return Parser{}, fmt.Errorf("iregex: MaxLength is %d, not from 1 to %d, or 0 for %d",
 			options.MaxLength, MaxLengthLimit, DefaultMaxLength)
 	case options.MinLength < 0:
-		return Parser{}, errors.New("iregex: MinLength is below zero")
+		return Parser{}, fmt.Errorf("iregex: MinLength is %d, below zero", options.MinLength)
 	case options.MinLength > orDefault(options.MaxLength):
-		return Parser{}, fmt.Errorf("iregex: MinLength is above MaxLength, %d",
-			orDefault(options.MaxLength))
+		return Parser{}, fmt.Errorf("iregex: MinLength is %d, above MaxLength, which is %d",
+			options.MinLength, orDefault(options.MaxLength))
 	}
 	return Parser{options.MinLength, options.MaxLength, options.GeneralCategory}, nil
 }
@@ -58,13 +57,12 @@ func orDefault(maxLength int) int {
 }
 
 // A Regexp is a pattern of I-Regexp, RFC 9485, that has been read. It never changes, and many
-// goroutines may use one at once. Its zero value, like a nil *Regexp, is the empty pattern, which
-// only the empty string matches.
+// goroutines may use one at once. Its zero value is the empty pattern, which only the empty string
+// matches. A nil *Regexp is no value: Matches panics on it.
 type Regexp struct {
-	_       [0]func() // Two that answer alike may differ inside.
 	pattern string
 	prog    *program
-	source  GeneralCategorySource
+	source  GeneralCategorySource // A func, so that == on a Regexp does not compile.
 }
 
 // Parse reads a pattern under the defaults: at most [DefaultMaxLength] bytes, and the categories
@@ -129,21 +127,18 @@ func (r *Regexp) program() (*program, GeneralCategorySource) {
 //
 // The time is linear in the length of s, and the memory is the size of the pattern's program,
 // whatever s is. Matches panics with a [*CategoryError] where a source of categories the caller
-// passed answers something that is no category, and never otherwise; [Regexp.MatchesErr] returns
-// that error instead. A panic of the source itself is not caught.
+// passed answers something that is no category. A panic of the source itself
+// is not caught. Matches panics on a nil *Regexp, as the standard library's does, so that an
+// ignored error from [Parser.Parse] is seen; the zero Regexp is the empty pattern.
 func (r *Regexp) Matches(s string) bool {
-	ok, err := r.MatchesErr(s)
+	if r == nil {
+		panic("iregex: Matches on a nil *Regexp")
+	}
+	ok, _, err := r.run(s)
 	if err != nil {
 		panic(err)
 	}
 	return ok
-}
-
-// MatchesErr is [Regexp.Matches] where a bad answer of a source of categories is the returned
-// error, a [*CategoryError], and the verdict is then false.
-func (r *Regexp) MatchesErr(s string) (bool, error) {
-	ok, _, err := r.run(s)
-	return ok, err
 }
 
 func (r *Regexp) run(s string) (bool, int64, error) {

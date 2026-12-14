@@ -24,14 +24,14 @@ var categoryNames = [29]string{"Lu", "Ll", "Lt", "Lm", "Lo", "Mn", "Mc", "Me", "
 	"Pc", "Pd", "Ps", "Pe", "Pi", "Pf", "Po", "Zs", "Zl", "Zp", "Sm", "Sc", "Sk", "So", "Cc", "Cf",
 	"Cn", "Co"}
 
-const cn = 27 // The index of "Cn", which no table of package unicode holds.
+const cn = 27 // The index of "Cn".
 
-// The tables of package unicode for the categories, indexed as categoryNames. Cn has none: it is
-// what no other holds.
+// The tables of package unicode for the categories, indexed as categoryNames. They are disjoint,
+// and together hold every code point but the surrogates, which table Cs holds and no pattern names.
 var categoryTables = [29]*unicode.RangeTable{unicode.Lu, unicode.Ll, unicode.Lt, unicode.Lm,
 	unicode.Lo, unicode.Mn, unicode.Mc, unicode.Me, unicode.Nd, unicode.Nl, unicode.No, unicode.Pc,
 	unicode.Pd, unicode.Ps, unicode.Pe, unicode.Pi, unicode.Pf, unicode.Po, unicode.Zs, unicode.Zl,
-	unicode.Zp, unicode.Sm, unicode.Sc, unicode.Sk, unicode.So, unicode.Cc, unicode.Cf, nil,
+	unicode.Zp, unicode.Sm, unicode.Sc, unicode.Sk, unicode.So, unicode.Cc, unicode.Cf, unicode.Cn,
 	unicode.Co}
 
 // categoryMasks maps each of the 36 names a pattern may use to the set of categories it covers,
@@ -58,24 +58,13 @@ var categoryIDs = func() map[string]int {
 	return m
 }()
 
-// inDefault says whether the host's Unicode data puts r in any of the categories of mask.
-func inDefault(r rune, mask uint32) bool {
-	for i := range categoryTables {
-		if mask&(1<<i) == 0 || i == cn {
-			continue
-		}
-		if unicode.Is(categoryTables[i], r) {
-			return true
+// defaultCategory is the index of r's category by the tables of package unicode, and the number of
+// tables it tried to find it.
+func defaultCategory(r rune) (id, tried int) {
+	for id, table := range categoryTables {
+		if unicode.Is(table, r) {
+			return id, id + 1
 		}
 	}
-	if mask&(1<<cn) == 0 {
-		return false
-	}
-	// Cn is what no table holds. A surrogate is Cs, and is never asked.
-	for i, table := range categoryTables {
-		if i != cn && unicode.Is(table, r) {
-			return false
-		}
-	}
-	return true
+	return cn, len(categoryTables) // A surrogate, which is never asked.
 }

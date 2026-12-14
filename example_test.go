@@ -3,7 +3,10 @@ package iregex_test
 import (
 	"errors"
 	"fmt"
+	"os"
+	"regexp"
 	"strings"
+	"testing"
 	"unicode"
 
 	iregex "github.com/ltr8-io/ltr8-iregex-go"
@@ -51,7 +54,7 @@ func ExampleSyntaxError_position() {
 }
 
 func ExampleParser() {
-	parser, err := iregex.NewParser(iregex.ParserOptions{MaxLength: 4096})
+	parser, err := iregex.NewParser(iregex.ParserOptions{MaxLength: 4096}) // up to 4,096 bytes
 	if err != nil {
 		panic(err)
 	}
@@ -88,17 +91,20 @@ func ExampleParserOptions_generalCategory() {
 	// true false
 }
 
-func ExampleRegexp_MatchesErr() {
+func ExampleRegexp_Matches_badSource() {
 	broken := func(rune) string { return "Letter" }
 	parser, _ := iregex.NewParser(iregex.ParserOptions{GeneralCategory: broken})
 	re, _ := parser.Parse(`\p{L}+`)
 
-	ok, err := re.MatchesErr("é")
-	fmt.Println(ok)
-	fmt.Println(err)
+	defer func() {
+		var bad *iregex.CategoryError
+		fmt.Println(errors.As(recover().(error), &bad))
+		fmt.Println(bad)
+	}()
+	re.Matches("é")
 	// Output:
-	// false
-	// the general category source returned "Letter" for U+00E9, which is not a two-letter general category other than Cs
+	// true
+	// the general category source returned 'Letter' for U+00E9, which is not a two-letter general category other than Cs
 }
 
 func ExampleRegexp_Matches_notUTF8() {
@@ -129,4 +135,29 @@ func ExampleGeneralCategorySource() {
 	fmt.Println(re.Matches("αβ"), re.Matches("ab"))
 	// Output:
 	// true false
+}
+
+func TestReadmeExamplesAreRun(t *testing.T) {
+	source, err := os.ReadFile("example_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	readme, err := os.ReadFile("README.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocks := regexp.MustCompile("(?s)```go\n(.*?)```").FindAllStringSubmatch(string(readme), -1)
+	if len(blocks) < 5 {
+		t.Errorf("the README has %d examples", len(blocks))
+	}
+	unindented := regexp.MustCompile(`(?m)^[\t ]+`)
+	run := unindented.ReplaceAllString(string(source), "")
+	for _, block := range blocks {
+		if strings.HasPrefix(block[1], "import ") { // The import line is no example to run.
+			continue
+		}
+		if !strings.Contains(run, unindented.ReplaceAllString(block[1], "")) {
+			t.Errorf("no example test has this of the README:\n%s", block[1])
+		}
+	}
 }

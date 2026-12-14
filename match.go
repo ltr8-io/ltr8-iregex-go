@@ -115,28 +115,38 @@ func (m *matcher) run(s string) bool {
 
 func (m *matcher) inClass(c *class, r rune, at int) bool {
 	in := c.hasRange(r)
-	for _, item := range c.cats {
-		if in {
-			break
-		}
-		in = m.holds(item.mask, r, at) != item.negated
+	if !in && c.mask != 0 {
+		in = m.holds(c.mask, r, at)
 	}
 	return in != c.negated
 }
 
-// holds says whether the category of r is one of mask's.
+// holds says whether the category of r is one of mask's. The category is found once for the code
+// point at a place, however many tests of a category stand live there.
 func (m *matcher) holds(mask uint32, r rune, at int) bool {
-	if m.fn == nil {
-		return inDefault(r, mask)
-	}
 	if m.askedAt != at {
-		answer := m.fn(r)
-		id, ok := categoryIDs[answer]
+		id, ok := m.category(r)
 		if !ok {
-			m.err = &CategoryError{Rune: r, Answer: answer}
 			return false
 		}
 		m.askedAt, m.askedID = at, id
 	}
 	return mask&(1<<m.askedID) != 0
+}
+
+// category is the index of r's category in categoryNames: the caller's source's answer, or the
+// first table of package unicode that holds r.
+func (m *matcher) category(r rune) (int, bool) {
+	if m.fn == nil {
+		id, tests := defaultCategory(r)
+		m.work += int64(tests)
+		return id, true
+	}
+	m.work++
+	answer := m.fn(r)
+	id, ok := categoryIDs[answer]
+	if !ok {
+		m.err = &CategoryError{Rune: r, Answer: answer}
+	}
+	return id, ok
 }

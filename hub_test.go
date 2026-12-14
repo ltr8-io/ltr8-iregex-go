@@ -15,12 +15,12 @@ import (
 // A moved pin changes them, and shows here what it brings.
 var wantCases = map[string]int{
 	"categories-default": 176, "categories-shared": 363, "classes": 94, "code-points": 48,
-	"corpus": 13524, "grammar": 154, "lengths": 204, "limits": 105, "quantifiers": 92,
-	"quamina": 997, "refusals": 377,
+	"corpus": 13524, "grammar": 154, "lengths": 204, "limits": 465, "quantifiers": 92,
+	"quamina": 997, "refusals": 398,
 }
 
 const (
-	wantCasesTotal = 16134
+	wantCasesTotal = 16515
 	// wantSkipped is the cases whose pattern or an input is an array of code points, which holds a
 	// lone surrogate. A Go string holds none, so those are the cases the contract lets a port skip.
 	wantSkipped = 3317
@@ -98,16 +98,16 @@ func judgeCase(c suiteCase) (failure string, zeroMax bool) {
 	parser, err := iregex.NewParser(options)
 	if c.refused != nil && c.refused.kind == "options" {
 		if v, ok := c.options["max_length"]; ok && v == 0 {
-			// The hub refuses a max_length of 0, and this port reads it as one not set: the options
-			// are judged as they are with it left out.
-			fewer := options
-			fewer.MaxLength = 0
-			_, err := iregex.NewParser(fewer)
+			// The hub refuses a max_length of 0, and this port reads it as one not set: the parser
+			// is made, and it holds the default length.
 			if err != nil {
-				return "options that are fine but for the MaxLength of 0 were refused: " + err.Error(), true
-			}
-			if _, err := iregex.NewParser(options); err != nil {
 				return "a MaxLength of 0 was refused: " + err.Error(), true
+			}
+			if _, err := parser.Parse(strings.Repeat("a", iregex.DefaultMaxLength)); err != nil {
+				return "a MaxLength of 0 is not the default: " + err.Error(), true
+			}
+			if _, err := parser.Parse(strings.Repeat("a", iregex.DefaultMaxLength+1)); err == nil {
+				return "a MaxLength of 0 allowed more than the default", true
 			}
 			return "", true
 		}
