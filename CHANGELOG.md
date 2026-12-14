@@ -1,6 +1,17 @@
 # Changelog
 
-What each version of `ltr8-iregex-go` changed. The versions are the project's, the same in every
-port.
+What each version of `github.com/ltr8-io/ltr8-iregex-go` changed. The versions are the project's,
+the same in every port.
 
 ## Unreleased
+
+- Added: I-Regexp, RFC 9485, for Go. `iregex.Parse` reads a pattern against the RFC's grammar and
+  `Regexp.Matches` tests whether a whole string is in its language, in time linear in the string,
+  with no backtracking. A pattern is at most 1,024 bytes of UTF-8 by default, and a `Parser`
+  raises that to 8,192. A pattern is refused with a `*SyntaxError` or a `*ConstraintError`, whose
+  position, description and message are the project's.
+- Added: a source of general categories, `GeneralCategorySource`, for `\p{..}` and `\P{..}`. The
+  default is package unicode's, so the Unicode version is the Go's: 15.0 on Go 1.26 and 17.0 on Go
+  1.27.
+- A string that is no UTF-8 matches nothing, and a pattern that is none is refused at its first bad
+  byte.

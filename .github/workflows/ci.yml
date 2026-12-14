@@ -1,0 +1,68 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Go ${{ matrix.go }}
+    runs-on: ubuntu-26.04
+    strategy:
+      # Each Go answers \p{..} from its own Unicode data, and one failing says nothing of the other.
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest Go that go.mod admits, exactly: Unicode 15.0.
+          - go: '1.26'
+            version: '1.26.0'
+          # The newest released: its Unicode data is newer, and the category tests must hold on it.
+          - go: '1.27'
+            version: '1.27'
+    env:
+      # The Go that is tested is the one installed, and never one that Go fetches for itself.
+      GOTOOLCHAIN: local
+    steps:
+      - uses: actions/checkout@v7
+
+      # There is no go.sum to key a cache by, since there is no dependency.
+      - uses: actions/setup-go@v7
+        with:
+          go-version: ${{ matrix.version }}
+          check-latest: true
+          cache: false
+
+      # The tests read the project's conformance suite at the hub commit SUITE_PIN names, and fail
+      # where it is not there.
+      - name: Fetch the conformance suite
+        run: ./scripts/fetch-suite.sh
+
+      - name: Format
+        run: test -z "$(gofmt -l . | tee /dev/stderr)"
+
+      - name: Module file
+        run: go mod tidy -diff
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      # The matcher and the reader are shared between goroutines in the tests.
+      - name: Test with the race detector
+        run: go test -race ./...
+
+      # By default Go may spend a minute on shortening one text, and the run would ask little else.
+      - name: Fuzz
+        run: go test -run '^$' -fuzz '^FuzzAgainstTheReference$' -fuzztime 30s -fuzzminimizetime 10x .
+
+      # Where an int has 32 bits.
+      - name: Test on a 32-bit platform
+        run: go test ./...
+        env:
+          GOARCH: '386'
