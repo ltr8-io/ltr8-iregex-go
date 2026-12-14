@@ -31,18 +31,26 @@ stage="$(mktemp -d "$ROOT/.suite.XXXXXX")"
 trap 'rm -rf "$stage"' EXIT
 mkdir "$stage/tree"
 
+# The archive is written to a file and unpacked from it. In a pipe, macOS's tar stops reading at the
+# end of the archive, and a writer that is not done with its padding is then ended by SIGPIPE.
+archive="$stage/archive"
+
 if git -C "$HUB" cat-file -e "$pin^{commit}" 2>/dev/null; then
   echo "fetch-suite: taking $pin from $HUB"
-  git -C "$HUB" archive --format=tar "$pin" conformance/cases | tar -xf - -C "$stage/tree" \
+  git -C "$HUB" archive --format=tar --output="$archive" "$pin" conformance/cases \
+    && tar -xf "$archive" -C "$stage/tree" \
     || fail "could not read conformance/cases at $pin from $HUB"
   cases="$stage/tree/conformance/cases"
 else
   url="https://codeload.github.com/ltr8-io/ltr8-iregex/tar.gz/$pin"
   echo "fetch-suite: taking $pin from $url"
   # The tarball's one top directory is the repository's name and the commit.
-  curl --fail --silent --show-error --location --retry 3 "$url" \
-    | tar -xzf - -C "$stage/tree" "ltr8-iregex-$pin/conformance/cases" \
+  curl --fail --silent --show-error --location --retry 3 --output "$archive" "$url" \
     || fail "could not fetch conformance/cases at $pin from GitHub"
+  # macOS's tar unpacks an archive that lacks its last few octets, and gzip refuses it.
+  gzip -t "$archive" \
+    && tar -xzf "$archive" -C "$stage/tree" "ltr8-iregex-$pin/conformance/cases" \
+    || fail "the archive of $pin from GitHub is cut short, or holds no conformance/cases of it"
   cases="$stage/tree/ltr8-iregex-$pin/conformance/cases"
 fi
 
@@ -51,7 +59,7 @@ files=("$cases"/*.json)
 [ "${#files[@]}" -gt 0 ] || fail "conformance/cases at $pin holds no .json file"
 
 mv "$cases" "$stage/cases"
-rm -rf "$stage/tree"
+rm -rf "$stage/tree" "$archive"
 printf '%s\n' "$pin" > "$stage/PIN"
 chmod 755 "$stage"
 
