@@ -15,3 +15,13 @@ the same in every port.
   1.27.
 - A string that is no UTF-8 matches nothing, and a pattern that is none is refused at its first bad
   byte.
+- A pattern's length counts code points, and not the octets of its UTF-8, with the figures
+  unchanged: 1,024 by default, 8,192 at most, and a `MinLength` of 0. A pattern of 1,024 code points
+  is within the default whatever their width, and so is one of up to 4,096 octets. A pattern's
+  octets that are no UTF-8 count one for each maximal subpart (Unicode, section 3.9), where each
+  byte counted one. The descriptions of a `*ConstraintError` say "in code points" where they said
+  "in UTF-8 bytes". A message that cuts a long pattern counts a maximal subpart as one code point
+  too.
+- The package depends on ltr8-unicode-units-go (`ltr8.io/unicode-units`), for the length and for
+  the maximal subparts, and on nothing else. Until it is released it is fetched from its
+  repository, with `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*`.

@@ -56,8 +56,8 @@ const (
 // library declines it, so this is no [*SyntaxError], and it has no position.
 type ConstraintError struct {
 	Constraint Constraint
-	// Description is the reason alone: "pattern is longer than the maximum length of 1024 in UTF-8
-	// bytes".
+	// Description is the reason alone: "pattern is longer than the maximum length of 1024 in code
+	// points".
 	Description string
 	// Pattern is the pattern exactly as it was passed.
 	Pattern string

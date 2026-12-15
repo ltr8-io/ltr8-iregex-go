@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,9 @@ import (
 
 	iregex "ltr8.io/iregex"
 )
+
+// unitsModule is the library's one dependency.
+const unitsModule = "ltr8.io/unicode-units"
 
 func TestZeroValues(t *testing.T) {
 	var zero iregex.Regexp
@@ -112,7 +116,7 @@ func TestOptions(t *testing.T) {
 	}
 }
 
-func TestTheLengthIsJudgedFirstInBytes(t *testing.T) {
+func TestTheLengthIsJudgedFirstInCodePoints(t *testing.T) {
 	parser, _ := iregex.NewParser(iregex.ParserOptions{MinLength: 2, MaxLength: 5})
 	for _, tc := range []struct {
 		pattern    string
@@ -121,8 +125,11 @@ func TestTheLengthIsJudgedFirstInBytes(t *testing.T) {
 	}{
 		{")", iregex.ConstraintMinLength, false}, // Too short, whatever it holds.
 		{"ab", "", true},
-		{"éé", "", true},                           // Four bytes.
-		{"ééé", iregex.ConstraintMaxLength, false}, // Six bytes, three code points.
+		{"éé", "", true},                              // Two code points, four bytes.
+		{"ééééé", "", true},                           // Five code points, ten bytes.
+		{"éééééé", iregex.ConstraintMaxLength, false}, // Six code points.
+		{"😀😀😀😀😀", "", true},                           // Five code points, 20 bytes.
+		{"😀😀😀😀😀😀", iregex.ConstraintMaxLength, false}, // Six code points.
 		{"a))", "", false},
 		{"))))))", iregex.ConstraintMaxLength, false},
 	} {
@@ -236,6 +243,9 @@ func TestNoDependencyAndNoRegexp(t *testing.T) {
 		}
 		for _, spec := range src.Imports {
 			path, _ := strconv.Unquote(spec.Path.Value)
+			if path == unitsModule {
+				continue // The one dependency, for the length and the maximal subpart.
+			}
 			if strings.Contains(path, ".") || strings.HasPrefix(path, "regexp") || path == "unsafe" ||
 				strings.HasPrefix(path, "reflect") {
 				t.Errorf("%s imports %s", file, path)
@@ -246,8 +256,21 @@ func TestNoDependencyAndNoRegexp(t *testing.T) {
 		t.Errorf("only %d source files were read", checked)
 	}
 	mod, err := os.ReadFile("go.mod")
-	if err != nil || strings.Contains(string(mod), "require") {
-		t.Errorf("go.mod: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One require, of ltr8-unicode-units by a pseudo-version, and no replace: the module that a
+	// consumer builds is the one go.mod names and not one beside this directory.
+	requires := regexp.MustCompile(`(?m)^\s*(?:require\s+)?(\S+)\s+(v\S+)\s*$`).FindAllStringSubmatch(
+		strings.ReplaceAll(string(mod), "\r", ""), -1)
+	if len(requires) != 1 || requires[0][1] != unitsModule ||
+		!regexp.MustCompile(`^v0\.0\.0-\d{14}-[0-9a-f]{12}$`).MatchString(requires[0][2]) {
+		t.Errorf("go.mod requires %v, not %s at a pseudo-version alone", requires, unitsModule)
+	}
+	for _, word := range []string{"replace", "exclude", "retract", "toolchain", "godebug", "tool "} {
+		if strings.Contains(string(mod), word) {
+			t.Errorf("go.mod holds %q", word)
+		}
 	}
 }
 

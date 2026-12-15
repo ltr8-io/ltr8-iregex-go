@@ -54,11 +54,11 @@ func ExampleSyntaxError_position() {
 }
 
 func ExampleParser() {
-	parser, err := iregex.NewParser(iregex.ParserOptions{MaxLength: 4096}) // up to 4,096 bytes
+	parser, err := iregex.NewParser(iregex.ParserOptions{MaxLength: 4096}) // up to 4,096 code points
 	if err != nil {
 		panic(err)
 	}
-	long := strings.Repeat("a|", 1500) + "b" // 3,001 bytes, past the default of 1,024.
+	long := strings.Repeat("a|", 1500) + "b" // 3,001 code points, past the default of 1,024.
 	re, err := parser.Parse(long)
 	fmt.Println(re.Matches("b"), err)
 
@@ -70,7 +70,7 @@ func ExampleParser() {
 	// Output:
 	// true <nil>
 	// MAX_LENGTH
-	// pattern is longer than the maximum length of 1024 in UTF-8 bytes
+	// pattern is longer than the maximum length of 1024 in code points
 }
 
 func ExampleParserOptions_generalCategory() {

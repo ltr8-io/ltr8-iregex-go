@@ -6,6 +6,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	iregex "ltr8.io/iregex"
 )
@@ -182,9 +183,9 @@ func TestACopyOfNothingCostsTheQuantityNothing(t *testing.T) {
 // A class's categories are one set, and a character's category is found once, so a step costs what
 // the program's size bounds, however many categories its classes name.
 func TestAStepCostsTheProgramNotTheCategoriesItsClassesName(t *testing.T) {
-	pattern := "([^" + strings.Repeat(`\p{Cn}`, 165) + "]?){99999}" // 1,003 bytes, no option.
-	if len(pattern) != 1003 {
-		t.Fatalf("the pattern is %d bytes", len(pattern))
+	pattern := "([^" + strings.Repeat(`\p{Cn}`, 165) + "]?){99999}" // 1,003 code points, no option.
+	if n := utf8.RuneCountInString(pattern); n != 1003 {
+		t.Fatalf("the pattern is %d code points", n)
 	}
 	parser, err := iregex.NewParser(iregex.ParserOptions{})
 	if err != nil {

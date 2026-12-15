@@ -121,19 +121,18 @@ func TestALengthIsJudgedBeforeTheBytes(t *testing.T) {
 	_, err = parser.Parse("ab\xff\xff")
 	var constraint *iregex.ConstraintError
 	if !errors.As(err, &constraint) || constraint.Constraint != iregex.ConstraintMaxLength {
-		t.Fatalf("got %v, want the constraint error of the length in bytes", err)
+		t.Fatalf("got %v, want the constraint error of the length in code points", err)
 	}
-	if want := `pattern is longer than the maximum length of 3 in UTF-8 bytes (in "ab\xFF\xFF")`; constraint.Error() != want {
+	if want := `pattern is longer than the maximum length of 3 in code points (in "ab\xFF\xFF")`; constraint.Error() != want {
 		t.Errorf("got %q, want %q", constraint.Error(), want)
 	}
-	// Bytes are counted, so "é" is two, and each bad byte is one.
-	if _, err := parser.Parse("é\xff"); err != nil {
+	// Code points are counted, so "é" is one, and each bad subpart is one.
+	for _, pattern := range []string{"é\xff", "éé", "😀😀😀", "\xe2\x82\xe2\x82"} {
+		_, err := parser.Parse(pattern)
 		var syntax *iregex.SyntaxError
-		if !errors.As(err, &syntax) || syntax.Description != "pattern is not valid UTF-8" {
-			t.Errorf("got %v", err)
+		wantSyntax := pattern != "éé" && pattern != "😀😀😀"
+		if wantSyntax != errors.As(err, &syntax) || (!wantSyntax && err != nil) {
+			t.Errorf("%q: got %v", pattern, err)
 		}
-	}
-	if _, err := parser.Parse("éé"); err == nil {
-		t.Error("four bytes were within a limit of three")
 	}
 }

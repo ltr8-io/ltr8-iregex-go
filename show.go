@@ -1,15 +1,19 @@
 package iregex
 
 import (
+	"errors"
 	"strings"
 	"unicode/utf8"
+
+	units "ltr8.io/unicode-units"
 )
 
-// An elem is one code point of a pattern, or one byte of it that is no UTF-8. Each counts as one
-// where a message cuts a long pattern and where a position counts.
+// An elem is one code point of a pattern, or one maximal subpart of the bytes of it that are no
+// UTF-8 (Unicode, section 3.9). Each counts as one where a message cuts a long pattern and where a
+// position counts, as the units library counts a length.
 type elem struct {
 	r   rune
-	bad bool // r is then the byte
+	bad string // The octets of the subpart, where r is not a code point of the text.
 }
 
 type decoded struct {
@@ -26,13 +30,25 @@ func decode(s string, limit int) decoded {
 			break
 		}
 		r, w := utf8.DecodeRuneInString(s[i:])
-		d.elems = append(d.elems, elem{r: r, bad: r == utf8.RuneError && w == 1})
-		if d.elems[len(d.elems)-1].bad {
-			d.elems[len(d.elems)-1].r = rune(s[i])
+		if r == utf8.RuneError && w == 1 {
+			w = subpart(s[i:])
+			d.elems = append(d.elems, elem{bad: s[i : i+w]})
+		} else {
+			d.elems = append(d.elems, elem{r: r})
 		}
 		i += w
 	}
 	return d
+}
+
+// subpart is the length of the maximal subpart at the start of s, where no well-formed sequence
+// starts. It is at most three octets, so the three that the units library is asked about settle it.
+func subpart(s string) int {
+	var e *units.SyntaxError
+	if err := units.CheckString(s[:min(len(s), 3)]); !errors.As(err, &e) || e.Index != 0 {
+		panic("iregex: no maximal subpart where UTF-8 was refused")
+	}
+	return e.Length
 }
 
 const hexDigits = "0123456789ABCDEF"
@@ -63,9 +79,11 @@ func needsEscape(r rune) bool {
 
 func writeElem(b *strings.Builder, e elem) {
 	switch {
-	case e.bad:
-		b.WriteString(`\x`)
-		b.WriteString(upperHex(uint32(e.r), 2))
+	case e.bad != "":
+		for i := 0; i < len(e.bad); i++ {
+			b.WriteString(`\x`)
+			b.WriteString(upperHex(uint32(e.bad[i]), 2))
+		}
 	case needsEscape(e.r):
 		b.WriteString(`\u`)
 		b.WriteString(upperHex(uint32(e.r), 4))
