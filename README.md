@@ -26,12 +26,12 @@ Nothing is released yet.
 
 Go 1.26 or later. The package uses the standard library and one module of the ltr8 family,
 ltr8-unicode-units-go (`ltr8.io/unicode-units`), which counts a pattern's length in code points and
-finds where the octets of a pattern that is no UTF-8 are cut. **The dependency is pinned by a
-pseudo-version.** `go.mod` requires it at `v0.0.0-20261215102457-26cb4fad3ac2`, the head of its
-`main`, with no `replace`. It is not released or tagged, so it is fetched from its repository, with
+finds where the octets of a pattern that is no UTF-8 are cut. **The dependency is the released
+version**: `go.mod` requires `ltr8.io/unicode-units v1.0.0`, with no `replace`. It is fetched from
+its repository, which `ltr8.io` names by a `go-import` tag, with
 `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and never from a proxy: `go get`, `go mod download` and
-`go list -m` of an `ltr8.io` path take that variable too. It moves to its released version before
-this package is released. That module depends on nothing, so `go.sum` holds it alone.
+`go list -m` of an `ltr8.io` path take that variable too. That module depends on nothing, so
+`go.sum` holds it alone.
 
 The package's name is `iregex`, the last element of its import path:
 
@@ -67,8 +67,8 @@ if syntax, ok := errors.AsType[*iregex.SyntaxError](err); ok {
 }
 // Output:
 // 0
-// '\d' is not a valid I-Regexp escape
-// '\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")
+// invalid I-Regexp escape
+// invalid I-Regexp escape (at position 0)
 ```
 
 ## The public surface
@@ -80,7 +80,6 @@ if syntax, ok := errors.AsType[*iregex.SyntaxError](err); ok {
 | Test a whole string | `(*Regexp).Matches(s)` |
 | Get the pattern back | `(*Regexp).Pattern()`, and `String()` |
 | Where and why a pattern was refused | `(*SyntaxError).Position`, `Description`, `Error()` |
-| The pattern refused, whole | `SyntaxError.Pattern`, `ConstraintError.Pattern` |
 | Why a pattern's length was refused | `(*ConstraintError).Constraint`, `Description`, `Error()` |
 | The type of a source of categories | `GeneralCategorySource`, `func(rune) string` |
 | The 29 categories a source answers | `iregex.Categories()` |
@@ -190,15 +189,15 @@ if refusal, ok := errors.AsType[*iregex.ConstraintError](err); ok {
   string from its start, so a source of categories is asked about the code points before the first
   bad byte, and never about the byte.
 - **A pattern that is no UTF-8 is refused as a syntax error** with the description `pattern is not
-  valid UTF-8`, at the first byte that is none, whatever else in the pattern is wrong, even before
-  it. Its position counts the code points before that byte. The message shows each such byte as
-  `\xNN`, with upper-case digits, and counts it as one code point where it cuts a long pattern:
+  valid UTF-8`, at the first maximal subpart of octets that are none, whatever else in the pattern is
+  wrong, even before it. Its position counts the code points before that subpart, each earlier
+  subpart one. The message shows no octet of the pattern:
 
   ```go
   _, err := iregex.Parse("a\xc3\xa9\xff(")
   fmt.Println(err)
   // Output:
-  // pattern is not valid UTF-8 (at position 2 in "aé\xFF(")
+  // pattern is not valid UTF-8 (at position 2)
   ```
 
 - **The Unicode version is the Go's.** See
@@ -313,31 +312,30 @@ A panic of the function itself propagates unchanged.
   `*ConstraintError`. `Position` is the index, counted in code points from 0, of the first code
   point of the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group, the
   first character of a class range, the quantifier of a piece. A construct cut short by the end of
-  the pattern is reported at its start. `Description` is the reason alone; `Error()` adds the
-  position and the pattern.
+  the pattern is reported at its start. `Description` is the reason alone, the kind of fault
+  and no character of the pattern; `Error()` adds the position.
 - **`Position` is no byte offset.** It counts code points, as every port does, so
-  `[]rune(err.Pattern)[err.Position]` is the first character of the construct refused, a
+  `[]rune(pattern)[err.Position]` is the first character of the construct refused, a
   supplementary character before it counting as one and a multi-byte one too. For a pattern that
   is no UTF-8, it counts the code points before the first bad byte.
 
   ```go
-  _, err := iregex.Parse("\U0001f600\\d")
+  pattern := "\U0001f600\\d"
+  _, err := iregex.Parse(pattern)
 
   syntax, _ := errors.AsType[*iregex.SyntaxError](err)
-  fmt.Println(syntax.Position)                                  // Code points, no bytes.
-  fmt.Println(string([]rune(syntax.Pattern)[syntax.Position:])) // From the backslash on.
+  fmt.Println(syntax.Position)                           // Code points, no bytes.
+  fmt.Println(string([]rune(pattern)[syntax.Position:])) // From the backslash on.
   // Output:
   // 1
   // \d
   ```
 
-- **A refusal's message can be logged whatever the pattern.** `Error()` shows a pattern longer than
-  64 code points as the 64 around the position refused, each end cut off marked `...`, and shows a
-  control character (U+0000 to U+001F, U+007F to U+009F), U+2028, U+2029, a bidirectional control
-  (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) as `\uXXXX`, and a byte that is no
-  UTF-8 as `\xNN`, in the pattern and in the description alike, so a pattern cannot break, forge or
-  reorder a line of a log. `Pattern` is the pattern exactly as passed, and is the caller's to log
-  or not.
+- **A refusal holds nothing of the pattern, so it can be logged whatever the pattern.** `Error()` is
+  the description and the position, as in `invalid I-Regexp escape (at position 0)`, and a refusal
+  for a length is its description alone. No field holds an octet of the pattern or a value made from
+  it. The description is from a fixed set, each naming the kind of fault. A caller that shows the
+  pattern with the refusal quotes it itself, with `units.Quote` of `ltr8.io/unicode-units`.
 - **A pattern that expands too far is refused at parse.** A bounded quantifier is compiled by
   repeating its atom, and the automaton may hold at most 200,000 instructions, the final accepting
   one included. A character, `.`, a class or a category escape is one instruction, so `a{199999}`

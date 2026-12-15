@@ -38,16 +38,17 @@ func ExampleParse_refused() {
 	}
 	// Output:
 	// 0
-	// '\d' is not a valid I-Regexp escape
-	// '\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")
+	// invalid I-Regexp escape
+	// invalid I-Regexp escape (at position 0)
 }
 
 func ExampleSyntaxError_position() {
-	_, err := iregex.Parse("\U0001f600\\d")
+	pattern := "\U0001f600\\d"
+	_, err := iregex.Parse(pattern)
 
 	syntax, _ := errors.AsType[*iregex.SyntaxError](err)
-	fmt.Println(syntax.Position)                                  // Code points, no bytes.
-	fmt.Println(string([]rune(syntax.Pattern)[syntax.Position:])) // From the backslash on.
+	fmt.Println(syntax.Position)                           // Code points, no bytes.
+	fmt.Println(string([]rune(pattern)[syntax.Position:])) // From the backslash on.
 	// Output:
 	// 1
 	// \d
@@ -118,7 +119,7 @@ func ExampleParse_notUTF8() {
 	_, err := iregex.Parse("a\xc3\xa9\xff(")
 	fmt.Println(err)
 	// Output:
-	// pattern is not valid UTF-8 (at position 2 in "aé\xFF(")
+	// pattern is not valid UTF-8 (at position 2)
 }
 
 // A source is a function of a code point. This one calls every letter of the Greek script a Lu, and

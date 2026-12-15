@@ -1,9 +1,9 @@
 package iregex
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
-	"unicode/utf8"
 
 	units "ltr8.io/unicode-units"
 )
@@ -79,30 +79,30 @@ func (p Parser) Parse(pattern string) (*Regexp, error) {
 	if limit := p.minLength; units.ShorterThanCodePoints(pattern, int64(limit)) {
 		return nil, &ConstraintError{ConstraintMinLength,
 			"pattern is shorter than the minimum length of " + strconv.Itoa(limit) +
-				" in code points", pattern}
+				" in code points"}
 	}
 	if limit := orDefault(p.maxLength); units.LongerThanCodePoints(pattern, int64(limit)) {
 		return nil, &ConstraintError{ConstraintMaxLength,
 			"pattern is longer than the maximum length of " + strconv.Itoa(limit) +
-				" in code points", pattern}
+				" in code points"}
 	}
-	// The length passed, so no more than the limit's code points are held.
-	runes := make([]rune, 0, min(len(pattern), orDefault(p.maxLength)))
-	for i := 0; i < len(pattern); {
-		r, w := utf8.DecodeRuneInString(pattern[i:])
-		if r == utf8.RuneError && w == 1 {
-			return nil, &SyntaxError{"pattern is not valid UTF-8", len(runes), pattern}
+	// A pattern that is no UTF-8 is refused at its first maximal subpart, counted in code points.
+	if err := units.CheckString(pattern); err != nil {
+		var bad *units.SyntaxError
+		if errors.As(err, &bad) {
+			at, _ := units.CodePointIndexInString(pattern, bad.Index)
+			return nil, &SyntaxError{"pattern is not valid UTF-8", at}
 		}
-		runes = append(runes, r)
-		i += w
+		return nil, &SyntaxError{"pattern is not valid UTF-8", 0}
 	}
-	root, f := parse(runes)
+	// The length passed and the text is UTF-8, so no more than the limit's code points are held.
+	root, f := parse([]rune(pattern))
 	var prog *program
 	if f == nil {
 		prog, f = compile(root)
 	}
 	if f != nil {
-		return nil, &SyntaxError{f.description, f.position, pattern}
+		return nil, &SyntaxError{f.description, f.position}
 	}
 	return &Regexp{pattern: pattern, prog: prog, source: p.source}, nil
 }

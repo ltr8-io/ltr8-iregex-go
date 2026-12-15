@@ -17,17 +17,17 @@ func TestAPatternThatIsNoUTF8IsRefusedAtTheFirstBadByte(t *testing.T) {
 		position      int
 		message       string
 	}{
-		{"the hub's example", "a\xc3\xa9\xff(", 2, `pattern is not valid UTF-8 (at position 2 in "aé\xFF(")`},
-		{"alone", "\xff", 0, `pattern is not valid UTF-8 (at position 0 in "\xFF")`},
+		{"the hub's example", "a\xc3\xa9\xff(", 2, `pattern is not valid UTF-8 (at position 2)`},
+		{"alone", "\xff", 0, `pattern is not valid UTF-8 (at position 0)`},
 		{"an encoded surrogate is three bytes", "a\xed\xa0\x80", 1,
-			`pattern is not valid UTF-8 (at position 1 in "a\xED\xA0\x80")`},
-		{"an overlong form", "ab\xc0\x80", 2, `pattern is not valid UTF-8 (at position 2 in "ab\xC0\x80")`},
-		{"a sequence cut short", "\U0001f600\xf0\x9f", 1, "pattern is not valid UTF-8 (at position 1 in \"😀\\xF0\\x9F\")"},
-		{"past U+10FFFF", "x\xf4\x90\x80\x80", 1, `pattern is not valid UTF-8 (at position 1 in "x\xF4\x90\x80\x80")`},
-		{"before an error of the grammar", ")\xff", 1, `pattern is not valid UTF-8 (at position 1 in ")\xFF")`},
-		{"after an error of the grammar", "\xff)", 0, `pattern is not valid UTF-8 (at position 0 in "\xFF)")`},
-		{"in a class", "[a-\xff]", 3, `pattern is not valid UTF-8 (at position 3 in "[a-\xFF]")`},
-		{"in a category name", "\\p{L\xff}", 4, `pattern is not valid UTF-8 (at position 4 in "\p{L\xFF}")`},
+			`pattern is not valid UTF-8 (at position 1)`},
+		{"an overlong form", "ab\xc0\x80", 2, `pattern is not valid UTF-8 (at position 2)`},
+		{"a sequence cut short", "\U0001f600\xf0\x9f", 1, "pattern is not valid UTF-8 (at position 1)"},
+		{"past U+10FFFF", "x\xf4\x90\x80\x80", 1, `pattern is not valid UTF-8 (at position 1)`},
+		{"before an error of the grammar", ")\xff", 1, `pattern is not valid UTF-8 (at position 1)`},
+		{"after an error of the grammar", "\xff)", 0, `pattern is not valid UTF-8 (at position 0)`},
+		{"in a class", "[a-\xff]", 3, `pattern is not valid UTF-8 (at position 3)`},
+		{"in a category name", "\\p{L\xff}", 4, `pattern is not valid UTF-8 (at position 4)`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			_, err := iregex.Parse(tc.pattern)
@@ -36,7 +36,7 @@ func TestAPatternThatIsNoUTF8IsRefusedAtTheFirstBadByte(t *testing.T) {
 				t.Fatalf("got %v, want a syntax error", err)
 			}
 			if syntax.Description != "pattern is not valid UTF-8" || syntax.Position != tc.position ||
-				syntax.Error() != tc.message || syntax.Pattern != tc.pattern {
+				syntax.Error() != tc.message {
 				t.Errorf("got %q at %d, %q; want position %d, %q", syntax.Description, syntax.Position,
 					syntax.Error(), tc.position, tc.message)
 			}
@@ -97,19 +97,26 @@ func TestAnInputThatIsNoUTF8IsNeverAskedAbout(t *testing.T) {
 	}
 }
 
-func TestAMessageCountsEachBadByteAsOneCodePoint(t *testing.T) {
-	// 40 bad bytes then 40 characters: the 64 shown start at the 8th element of the 80, since the
-	// position, 0, is the first. Each bad byte is one element, not four characters of text.
+func TestAMessageHoldsNoByteOfAPatternThatIsNoUTF8(t *testing.T) {
+	// 40 bad bytes then 40 characters: each bad byte is one code point, and the message is the
+	// description and the position, with no quotation of the bytes.
 	pattern := strings.Repeat("\xff", 40) + strings.Repeat("a", 40)
 	_, err := iregex.Parse(pattern)
 	var syntax *iregex.SyntaxError
 	if !errors.As(err, &syntax) {
 		t.Fatal(err)
 	}
-	want := `pattern is not valid UTF-8 (at position 0 in "` + strings.Repeat(`\xFF`, 40) +
-		strings.Repeat("a", 24) + `...")`
-	if syntax.Error() != want {
+	if want := "pattern is not valid UTF-8 (at position 0)"; syntax.Error() != want {
 		t.Errorf("got %q, want %q", syntax.Error(), want)
+	}
+	// Each maximal subpart is one code point before the first bad one.
+	_, err = iregex.Parse("\xe2\x82a\u00e9\xed\xa0\x80")
+	if !errors.As(err, &syntax) || syntax.Position != 0 {
+		t.Errorf("got %v", err)
+	}
+	_, err = iregex.Parse("a\u00e9\U0001f600\xed\xa0\x80")
+	if !errors.As(err, &syntax) || syntax.Position != 3 {
+		t.Errorf("got %v", err)
 	}
 }
 
@@ -123,7 +130,7 @@ func TestALengthIsJudgedBeforeTheBytes(t *testing.T) {
 	if !errors.As(err, &constraint) || constraint.Constraint != iregex.ConstraintMaxLength {
 		t.Fatalf("got %v, want the constraint error of the length in code points", err)
 	}
-	if want := `pattern is longer than the maximum length of 3 in code points (in "ab\xFF\xFF")`; constraint.Error() != want {
+	if want := "pattern is longer than the maximum length of 3 in code points"; constraint.Error() != want {
 		t.Errorf("got %q, want %q", constraint.Error(), want)
 	}
 	// Code points are counted, so "é" is one, and each bad subpart is one.

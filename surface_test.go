@@ -42,9 +42,8 @@ func TestZeroValues(t *testing.T) {
 		t.Error(err)
 	}
 	var syntax iregex.SyntaxError
-	var constraint iregex.ConstraintError
 	var category iregex.CategoryError
-	for _, s := range []string{syntax.Error(), constraint.Error(), category.Error()} {
+	for _, s := range []string{syntax.Error(), category.Error()} {
 		if s == "" {
 			t.Error("the zero error says nothing")
 		}
@@ -151,22 +150,19 @@ func TestTheLengthIsJudgedFirstInCodePoints(t *testing.T) {
 	}
 }
 
-func TestAnErrorHoldsThePatternWhole(t *testing.T) {
+func TestAnErrorHoldsNothingOfThePattern(t *testing.T) {
 	long := strings.Repeat("a", 100) + `\d` + strings.Repeat("b", 100)
 	_, err := iregex.Parse(long)
 	var syntax *iregex.SyntaxError
-	if !errors.As(err, &syntax) || syntax.Pattern != long || syntax.Position != 100 {
+	if !errors.As(err, &syntax) || syntax.Position != 100 {
 		t.Fatalf("%v", err)
 	}
-	// The 64 code points from max(0, min(100-32, 202-64)) = 68, each end cut off marked.
-	want := `'\d' is not a valid I-Regexp escape (at position 100 in "...` + strings.Repeat("a", 32) +
-		`\d` + strings.Repeat("b", 30) + `...")`
-	if syntax.Error() != want {
-		t.Errorf("the excerpt:\n got %q\nwant %q", syntax.Error(), want)
+	if want := "invalid I-Regexp escape (at position 100)"; syntax.Error() != want {
+		t.Errorf("the message:\n got %q\nwant %q", syntax.Error(), want)
 	}
 	// The position is in code points: no byte offset.
 	_, err = iregex.Parse("é😀\\d")
-	if !errors.As(err, &syntax) || syntax.Position != 2 || []rune(syntax.Pattern)[syntax.Position] != '\\' {
+	if !errors.As(err, &syntax) || syntax.Position != 2 || []rune("é😀\\d")[syntax.Position] != '\\' {
 		t.Errorf("got %v", err)
 	}
 }
@@ -252,20 +248,20 @@ func TestNoDependencyAndNoRegexp(t *testing.T) {
 			}
 		}
 	}
-	if checked < 8 {
+	if checked < 7 {
 		t.Errorf("only %d source files were read", checked)
 	}
 	mod, err := os.ReadFile("go.mod")
 	if err != nil {
 		t.Fatal(err)
 	}
-	// One require, of ltr8-unicode-units by a pseudo-version, and no replace: the module that a
+	// One require, of ltr8-unicode-units at a released version, and no replace: the module that a
 	// consumer builds is the one go.mod names and not one beside this directory.
 	requires := regexp.MustCompile(`(?m)^\s*(?:require\s+)?(\S+)\s+(v\S+)\s*$`).FindAllStringSubmatch(
 		strings.ReplaceAll(string(mod), "\r", ""), -1)
 	if len(requires) != 1 || requires[0][1] != unitsModule ||
-		!regexp.MustCompile(`^v0\.0\.0-\d{14}-[0-9a-f]{12}$`).MatchString(requires[0][2]) {
-		t.Errorf("go.mod requires %v, not %s at a pseudo-version alone", requires, unitsModule)
+		!regexp.MustCompile(`^v1\.\d+\.\d+$`).MatchString(requires[0][2]) {
+		t.Errorf("go.mod requires %v, not %s at a released version alone", requires, unitsModule)
 	}
 	for _, word := range []string{"replace", "exclude", "retract", "toolchain", "godebug", "tool "} {
 		if strings.Contains(string(mod), word) {

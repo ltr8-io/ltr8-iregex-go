@@ -41,12 +41,12 @@ func TestAPlantedWrongAnswerFailsTheReader(t *testing.T) {
 		failures, faults             bool
 	}{
 		{"a position", "refusals.json", `"position": 1,`, `"position": 2,`, true, false},
-		{"a description", "refusals.json", `"description": "unexpected ')'"`, `"description": "unexpected '('"`, true, false},
-		{"a message", "refusals.json", `"message": "unexpected ')' (at`, `"message": "unexpected ')' (in`, true, false},
+		{"a description", "refusals.json", `"description": "unexpected closing parenthesis"`, `"description": "unexpected opening parenthesis"`, true, false},
+		{"a message", "refusals.json", `"message": "unexpected closing parenthesis (at position`, `"message": "unexpected closing parenthesis (in position`, true, false},
 		{"a string that does not match", "grammar.json", `"matches": ["`, `"matches": ["planted-no-match", "`, true, false},
 		{"a string that matches", "grammar.json", `"rejects": ["a"]`, `"rejects": [""]`, true, false},
-		{"a refusal said to be accepted", "refusals.json", `"refused": {"description": "unexpected ')'", "position": 1, "message": "unexpected ')' (at position 1 in \"a)\")"}`, `"accepted": {"matches": [], "rejects": []}`, true, false},
-		{"an accepted pattern said to be refused", "grammar.json", `"accepted": {"matches": ["abc"], "rejects": ["ab", "abcd"]}`, `"refused": {"description": "unexpected ')'", "position": 1, "message": "unexpected ')'"}`, true, false},
+		{"a refusal said to be accepted", "refusals.json", `"refused": {"description": "unexpected closing parenthesis", "position": 1, "message": "unexpected closing parenthesis (at position 1)"}`, `"accepted": {"matches": [], "rejects": []}`, true, false},
+		{"an accepted pattern said to be refused", "grammar.json", `"accepted": {"matches": ["abc"], "rejects": ["ab", "abcd"]}`, `"refused": {"description": "unexpected closing parenthesis", "position": 1, "message": "unexpected closing parenthesis"}`, true, false},
 		{"an accepted pattern said to be refused for its length", "grammar.json", `"accepted": {"matches": ["abc"], "rejects": ["ab", "abcd"]}`, `"refused": {"constraint": "MAX_LENGTH", "description": "pattern is longer", "message": "pattern is longer"}`, true, false},
 		{"a string that does not match, the last of them", "grammar.json", `"matches": ["a", "b", "c"]`, `"matches": ["a", "b", "c", "d"]`, true, false},
 		{"a string that matches, the last of them", "grammar.json", `"rejects": ["", "ab", "d"]`, `"rejects": ["", "ab", "d", "a"]`, true, false},

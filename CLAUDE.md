@@ -3,7 +3,7 @@
 A Go package, `iregex`: `parse.go` reads a pattern into a tree, `compile.go` compiles the tree to
 a program and limits how far it expands, and `match.go` matches whole strings against the program
 without backtracking. `iregex.go` is the public surface, `errors.go` the three errors, `category.go`
-the general categories and `show.go` how a message shows a pattern. It depends on the standard
+the general categories. It depends on the standard
 library and on ltr8-unicode-units-go, for a pattern's length (The one
 dependency). Never delegate to package `regexp`, not even to scan: it is a laxer superset
 of I-Regexp and takes more than the RFC does. Tests may use it as a second opinion, and it never
@@ -144,8 +144,8 @@ and the standards' `docs/port-setup.md`, Go.
 Each is easy to break silently; the test that holds it is named.
 
 - **Every case of the hub's suite runs and passes**, but those that hold a lone surrogate, which a
-  Go string cannot hold, and the counts are asserted (`TestHub`): 16,515 cases in 11 files, 3,317
-  skipped by the contract's rule for arrays, 13,198 run. Two of the cases run are held to the
+  Go string cannot hold, and the counts are asserted (`TestHub`): 16,609 cases in 11 files, 3,317
+  skipped by the contract's rule for arrays, 13,292 run. Two of the cases run are held to the
   port's rule for a `MaxLength` of 0 instead of the hub's, which refuses it (below).
   `suite_test.go` reads a hub's suite and knows nothing of the library.
 - **The reader fails what is wrong**: a planted wrong position, description, message, verdict,
@@ -168,8 +168,8 @@ Each is easy to break silently; the test that holds it is named.
   length: `E2 82` is one, `C0 80` two and `ED A0 80` three
   (`TestIllFormedOctetsCountOneAMaximalSubpart`, `TestRandomTextIsRefusedAtItsCountOfCodePoints`,
   which counts by a reading of Table 3-7 of its own). A pattern holding such octets is refused at
-  the first, whatever else is wrong; an input holding them matches nothing; the message shows each
-  octet as `\xNN` and counts it once where it cuts a long pattern (`utf8_test.go`).
+  the first, whatever else is wrong, at the position in code points before it; an input holding
+  them matches nothing; the message shows no octet of the pattern (`utf8_test.go`).
 - **The expansion limit is 200,000 instructions, the accepting one included**, charged where each
   instruction and each copy is made, so that a refusal names the construct that crosses it. The
   count is the suite's README's, in The size of a pattern, and What is read before what. The
@@ -204,7 +204,7 @@ Each is easy to break silently; the test that holds it is named.
   is seen (`TestZeroValues`, `TestAnIgnoredErrorIsSeenAsANilPanic`).
 - **A `Regexp` and a `Parser` never change and are safe between goroutines**; the race detector runs
   in CI (`TestAMatchIsSafeBetweenGoroutines`, `TestAParsedPatternDoesNotChange`).
-- **No dependency but ltr8-unicode-units, required by a pseudo-version with no `replace`, and no
+- **No dependency but ltr8-unicode-units, required at a released version with no `replace`, and no
   `regexp` in the library** (`TestNoDependencyAndNoRegexp`).
 - **The README's examples are the example tests** (`TestReadmeExamplesAreRun`).
 
