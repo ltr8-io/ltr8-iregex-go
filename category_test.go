@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	iregex "github.com/ltr8-io/ltr8-iregex-go"
+	iregex "ltr8.io/iregex"
 )
 
 // One code point of each category, each the same in every Unicode version from 15.0, the one of

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"unicode"
 
-	iregex "github.com/ltr8-io/ltr8-iregex-go"
+	iregex "ltr8.io/iregex"
 )
 
 // The README's examples are these, and they run as tests.

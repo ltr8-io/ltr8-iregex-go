@@ -26,10 +26,10 @@ Nothing is released yet.
 
 Go 1.26 or later, and nothing else: the package uses the standard library alone.
 
-The package's name is `iregex`, and its import path ends in another, so the import names it:
+The package's name is `iregex`, the last element of its import path:
 
 ```go
-import iregex "github.com/ltr8-io/ltr8-iregex-go"
+import iregex "ltr8.io/iregex"
 ```
 
 ## A first look

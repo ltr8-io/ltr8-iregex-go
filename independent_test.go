@@ -9,7 +9,7 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	iregex "github.com/ltr8-io/ltr8-iregex-go"
+	iregex "ltr8.io/iregex"
 )
 
 // A second reading of RFC 9485, written apart from the library: its own parser of the ABNF, and a
