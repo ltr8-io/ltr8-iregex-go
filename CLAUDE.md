@@ -1,12 +1,12 @@
 # ltr8-iregex-go — RFC 9485 I-Regexp
 
-A Go package, `iregex`: `parse.go` reads a pattern into a tree, `compile.go` compiles the tree to
-a program and limits how far it expands, and `match.go` matches whole strings against the program
+A Go package, `iregex`: `parse.go` reads a pattern into a tree, `compile.go` compiles the tree to a
+program and limits how far it expands, and `match.go` matches whole strings against the program
 without backtracking. `iregex.go` is the public surface, `errors.go` the three errors, `category.go`
 the general categories. It depends on the standard library and on ltr8-unicode-units-go, for what a
 text's units answer (The one dependency). Never delegate to package `regexp`, not even to scan: it
-is a laxer superset of I-Regexp and takes more than the RFC does. Tests may use it as a second opinion, and it never
-judges.
+is a laxer superset of I-Regexp and takes more than the RFC does. Tests may use it as a second
+opinion, and it never judges.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this
 repository keeps no list of its own.
@@ -51,11 +51,11 @@ units answer. It uses `LongerThanCodePoints` and `ShorterThanCodePoints` for the
 in code points, which read no octet where the length in octets settles it; `CheckString` and
 `CodePointIndexInString` to refuse a pattern that is no UTF-8 at its position in code points;
 `ByteIndexInString` and `Escape` to cut and show a bad source's answer; and `CodePointName` to name
-a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.0`, the released version,
-with no `replace`, and nothing else: that module has no dependency, so `go.sum` holds it alone. CI
-and the differential harness fetch it from its repository, with
-`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and no proxy: ltr8.io serves the go-import for it.
-**No Go tag is made until every port of ltr8-iregex is ready**.
+a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.0`, the released
+version, with no `replace`, and nothing else: that module has no dependency, so `go.sum` holds it
+alone. CI and the differential harness fetch it from its repository, with
+`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and no proxy: ltr8.io serves the go-import for it. **No
+Go tag is made until every port of ltr8-iregex is ready**.
 
 The hub's differential harness builds this port with the dependency: its `run.py`, in
 `conformance/differential/`, sets `GOPRIVATE`, `GOFLAGS=-mod=mod` and `GOWORK=off`, and replaces
