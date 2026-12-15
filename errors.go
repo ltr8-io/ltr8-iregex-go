@@ -43,8 +43,8 @@ const (
 )
 
 // A ConstraintError is the refusal of a pattern for its length. The pattern is not malformed: the
-// library declines it, so this is no [*SyntaxError], and it has no position. It holds nothing of the
-// pattern.
+// library declines it, so this is no [*SyntaxError], and it has no position. It holds nothing of
+// the pattern.
 type ConstraintError struct {
 	Constraint Constraint
 	// Description is the reason alone: "pattern is longer than the maximum length of 1024 in code

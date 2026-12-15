@@ -67,14 +67,14 @@ type Regexp struct {
 	source  GeneralCategorySource // A func, so that == on a Regexp does not compile.
 }
 
-// Parse reads a pattern under the defaults: at most [DefaultMaxLength] code points, and the categories
-// of package unicode. It refuses with a [*SyntaxError] a pattern that is no I-Regexp, and with a
-// [*ConstraintError] one of a length the parser declines. No pattern panics.
+// Parse reads a pattern under the defaults: at most [DefaultMaxLength] code points, and the
+// categories of package unicode. It refuses with a [*SyntaxError] a pattern that is no I-Regexp,
+// and with a [*ConstraintError] one of a length the parser declines. No pattern panics.
 func Parse(pattern string) (*Regexp, error) { return Parser{}.Parse(pattern) }
 
 // Parse reads a pattern. A pattern is judged in this order, and refused for the first thing wrong:
-// its length in code points, then whether it is UTF-8, then the grammar with its nesting limit, from the
-// left, then the limit of 200,000 instructions on what it expands to.
+// its length in code points, then whether it is UTF-8, then the grammar with its nesting limit,
+// from the left, then the limit of 200,000 instructions on what it expands to.
 func (p Parser) Parse(pattern string) (*Regexp, error) {
 	if limit := p.minLength; units.ShorterThanCodePoints(pattern, int64(limit)) {
 		return nil, &ConstraintError{ConstraintMinLength,

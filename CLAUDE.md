@@ -3,10 +3,9 @@
 A Go package, `iregex`: `parse.go` reads a pattern into a tree, `compile.go` compiles the tree to
 a program and limits how far it expands, and `match.go` matches whole strings against the program
 without backtracking. `iregex.go` is the public surface, `errors.go` the three errors, `category.go`
-the general categories. It depends on the standard
-library and on ltr8-unicode-units-go, for a pattern's length (The one
-dependency). Never delegate to package `regexp`, not even to scan: it is a laxer superset
-of I-Regexp and takes more than the RFC does. Tests may use it as a second opinion, and it never
+the general categories. It depends on the standard library and on ltr8-unicode-units-go, for what a
+text's units answer (The one dependency). Never delegate to package `regexp`, not even to scan: it
+is a laxer superset of I-Regexp and takes more than the RFC does. Tests may use it as a second opinion, and it never
 judges.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this
@@ -47,23 +46,24 @@ differently from the other ports, are in the README and below (Its design in Go)
 
 ## The one dependency
 
-The package depends on ltr8-unicode-units-go (the module `ltr8.io/unicode-units`), for the length of
-a pattern in code points (`LongerThanCodePoints`, `ShorterThanCodePoints`, which read no octet where
-the length in octets settles it). `go.mod` names it by the pseudo-version of the commit 26cb4fa, the
-head of its `main` (`v0.0.0-20261215102457-26cb4fad3ac2`), with no `replace`, and nothing else: that
-module has no dependency, so `go.sum` holds it alone. It is not released or tagged, so CI and the
-differential harness fetch it from its repository, with `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*`
-and no proxy: ltr8.io serves the go-import for it. **The requirement moves to a released version of
-ltr8-unicode-units-go before this port is released**, and **no Go tag is made until every port of
-ltr8-iregex is ready**.
+The package depends on ltr8-unicode-units-go (the module `ltr8.io/unicode-units`) for what a text's
+units answer. It uses `LongerThanCodePoints` and `ShorterThanCodePoints` for the length of a pattern
+in code points, which read no octet where the length in octets settles it; `CheckString` and
+`CodePointIndexInString` to refuse a pattern that is no UTF-8 at its position in code points;
+`ByteIndexInString` and `Escape` to cut and show a bad source's answer; and `CodePointName` to name
+a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.0`, the released version,
+with no `replace`, and nothing else: that module has no dependency, so `go.sum` holds it alone. CI
+and the differential harness fetch it from its repository, with
+`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and no proxy: ltr8.io serves the go-import for it.
+**No Go tag is made until every port of ltr8-iregex is ready**.
 
 The hub's differential harness builds this port with the dependency: its `run.py`, in
 `conformance/differential/`, sets `GOPRIVATE`, `GOFLAGS=-mod=mod` and `GOWORK=off`, and replaces
 `ltr8.io/iregex` by this directory, whose `go.mod` then names the units module for it.
 
-What the library keeps of its own: `show.go`'s quotation, which is the port's own until the hub's
-messages are rewritten, since the owner has ruled that a refusal holds nothing of the input. It is
-not this library's `Quote`.
+The library keeps no copy of what the units library answers, and holds no quotation: a refusal
+holds nothing of the pattern, so no message shows any of it. The answer of a bad category source is
+shown by units' `Escape`.
 
 ## Build
 

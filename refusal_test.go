@@ -10,7 +10,7 @@ import (
 	iregex "ltr8.io/iregex"
 )
 
-// secret holds code points that no description of the library holds, and a byte that is no UTF-8.
+// secret holds code points that no description of the library holds.
 const secret = "☃\U0001f600‮\né"
 
 // A pattern for each refusing path, @ where the planted characters stand.

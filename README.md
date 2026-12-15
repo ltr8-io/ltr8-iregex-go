@@ -189,8 +189,8 @@ if refusal, ok := errors.AsType[*iregex.ConstraintError](err); ok {
   string from its start, so a source of categories is asked about the code points before the first
   bad byte, and never about the byte.
 - **A pattern that is no UTF-8 is refused as a syntax error** with the description `pattern is not
-  valid UTF-8`, at the first maximal subpart of octets that are none, whatever else in the pattern is
-  wrong, even before it. Its position counts the code points before that subpart, each earlier
+  valid UTF-8`, at the first maximal subpart of octets that are none, whatever else in the pattern
+  is wrong, even before it. Its position counts the code points before that subpart, each earlier
   subpart one. The message shows no octet of the pattern:
 
   ```go

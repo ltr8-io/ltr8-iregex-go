@@ -13,11 +13,11 @@ the same in every port.
 - Added: a source of general categories, `GeneralCategorySource`, for `\p{..}` and `\P{..}`. The
   default is package unicode's, so the Unicode version is the Go's: 15.0 on Go 1.26 and 17.0 on Go
   1.27.
-- A string that is no UTF-8 matches nothing, and a pattern that is none is refused at its first maximal
-  subpart of octets that are none, at the position counted in code points before it.
+- A string that is no UTF-8 matches nothing, and a pattern that is none is refused at its first
+  maximal subpart of octets that are none, at the position counted in code points before it.
 - A pattern's length counts code points, and not the octets of its UTF-8, with the figures
   unchanged: 1,024 by default, 8,192 at most, and a `MinLength` of 0. A pattern of 1,024 code points
-  is within the default whatever their width, and so is one of up to 4,096 octets. A pattern's
+  is within the default whatever their width, and one of 1,025 ASCII octets is refused. A pattern's
   octets that are no UTF-8 count one for each maximal subpart (Unicode, section 3.9), where each
   byte counted one. The descriptions of a `*ConstraintError` say "in code points" where they said
   "in UTF-8 bytes".
@@ -26,11 +26,14 @@ the same in every port.
   position 0)`, and `(*ConstraintError).Error()` is its description alone. `SyntaxError.Pattern` and
   `ConstraintError.Pattern` do not exist. A description names the kind of fault and no character, so
   the hub's set is used: `unexpected closing parenthesis`, `expected a closing parenthesis`,
-  `expected an opening brace`, `expected a closing brace`, `trailing backslash`, `trailing backslash
-  in character class`, `unexpected character where an atom was expected`, `invalid character inside a
-  character class`, `invalid I-Regexp escape`, `invalid I-Regexp Unicode category`, `character range
-  is out of order` and `quantifier bounds are out of order`. A caller that shows the pattern with
-  the refusal quotes it itself, with `units.Quote`.
+  `expected an opening brace`, `expected a closing brace`, `trailing backslash`, `trailing
+  backslash in character class`, `unexpected character where an atom was expected`, `invalid
+  character inside a character class`, `invalid I-Regexp escape`, `invalid I-Regexp Unicode
+  category`, `character range is out of order` and `quantifier bounds are out of order`. A caller
+  that shows the pattern with the refusal quotes it itself, with `units.Quote`.
+- The message of a `*CategoryError` escapes the source's answer by the units library's set, as every
+  port's quotation does, where it wrote its own escapes: a byte that is no UTF-8 shows as U+FFFD
+  where it showed as `\xNN`, and the code point is named by `units.CodePointName`.
 - The package depends on ltr8-unicode-units-go (`ltr8.io/unicode-units`, `v1.0.0`), for the length,
   the first octet that is no UTF-8 and the name of a code point, and on nothing else. It is fetched
   from its repository, with `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*`.
