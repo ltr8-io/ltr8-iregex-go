@@ -41,7 +41,8 @@ func (e *SyntaxError) Error() string {
 	return b.String()
 }
 
-// A Constraint names the option that refused a pattern for its length.
+// A Constraint names the option that refused a pattern for its length. A minor version may add a
+// constraint, so a switch over a Constraint has a default.
 type Constraint string
 
 const (
