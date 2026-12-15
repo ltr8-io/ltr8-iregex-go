@@ -244,7 +244,7 @@ func TestNoDependencyAndNoRegexp(t *testing.T) {
 		for _, spec := range src.Imports {
 			path, _ := strconv.Unquote(spec.Path.Value)
 			if path == unitsModule {
-				continue // The one dependency, for the length and the maximal subpart.
+				continue // The one dependency, for the length.
 			}
 			if strings.Contains(path, ".") || strings.HasPrefix(path, "regexp") || path == "unsafe" ||
 				strings.HasPrefix(path, "reflect") {

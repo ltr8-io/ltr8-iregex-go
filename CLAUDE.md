@@ -4,7 +4,7 @@ A Go package, `iregex`: `parse.go` reads a pattern into a tree, `compile.go` com
 a program and limits how far it expands, and `match.go` matches whole strings against the program
 without backtracking. `iregex.go` is the public surface, `errors.go` the three errors, `category.go`
 the general categories and `show.go` how a message shows a pattern. It depends on the standard
-library and on ltr8-unicode-units-go, for a pattern's length and its maximal subparts (The one
+library and on ltr8-unicode-units-go, for a pattern's length (The one
 dependency). Never delegate to package `regexp`, not even to scan: it is a laxer superset
 of I-Regexp and takes more than the RFC does. Tests may use it as a second opinion, and it never
 judges.
@@ -49,10 +49,9 @@ differently from the other ports, are in the README and below (Its design in Go)
 
 The package depends on ltr8-unicode-units-go (the module `ltr8.io/unicode-units`), for the length of
 a pattern in code points (`LongerThanCodePoints`, `ShorterThanCodePoints`, which read no octet where
-the length in octets settles it) and for the octets of one maximal subpart (`CheckString`, in
-`show.go`'s `subpart`). `go.mod` names it by the pseudo-version of the commit 26cb4fa, the head of
-its `main` (`v0.0.0-20261215102457-26cb4fad3ac2`), with no `replace`, and nothing else: that module
-has no dependency, so `go.sum` holds it alone. It is not released or tagged, so CI and the
+the length in octets settles it). `go.mod` names it by the pseudo-version of the commit 26cb4fa, the
+head of its `main` (`v0.0.0-20261215102457-26cb4fad3ac2`), with no `replace`, and nothing else: that
+module has no dependency, so `go.sum` holds it alone. It is not released or tagged, so CI and the
 differential harness fetch it from its repository, with `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*`
 and no proxy: ltr8.io serves the go-import for it. **The requirement moves to a released version of
 ltr8-unicode-units-go before this port is released**, and **no Go tag is made until every port of
@@ -62,8 +61,9 @@ The hub's differential harness builds this port with the dependency: its `run.py
 `conformance/differential/`, sets `GOPRIVATE`, `GOFLAGS=-mod=mod` and `GOWORK=off`, and replaces
 `ltr8.io/iregex` by this directory, whose `go.mod` then names the units module for it.
 
-What the library keeps of its own: `show.go`'s quotation, which is the port's own until the owner
-rules whether a refusal quotes the text and by what escapes. It is not this library's `Quote`.
+What the library keeps of its own: `show.go`'s quotation, which is the port's own until the hub's
+messages are rewritten, since the owner has ruled that a refusal holds nothing of the input. It is
+not this library's `Quote`.
 
 ## Build
 
@@ -165,11 +165,11 @@ Each is easy to break silently; the test that holds it is named.
   (`TestTheDefaultAndTheUpperBoundCountCodePointsOfEveryWidth`,
   `TestTheBandBetweenTheLimitAndFourTimesItIsRead`, `TestTheLeastLengthCountsCodePointsToo`).
 - **Octets that are no UTF-8 count one for each maximal subpart** (Unicode, section 3.9), in the
-  length and where a message cuts a long pattern: `E2 82` is one, `C0 80` two and `ED A0 80` three
+  length: `E2 82` is one, `C0 80` two and `ED A0 80` three
   (`TestIllFormedOctetsCountOneAMaximalSubpart`, `TestRandomTextIsRefusedAtItsCountOfCodePoints`,
   which counts by a reading of Table 3-7 of its own). A pattern holding such octets is refused at
   the first, whatever else is wrong; an input holding them matches nothing; the message shows each
-  octet as `\xNN` (`utf8_test.go`, `TestAMessageCountsEachMaximalSubpartAsOneCodePoint`).
+  octet as `\xNN` and counts it once where it cuts a long pattern (`utf8_test.go`).
 - **The expansion limit is 200,000 instructions, the accepting one included**, charged where each
   instruction and each copy is made, so that a refusal names the construct that crosses it. The
   count is the suite's README's, in The size of a pattern, and What is read before what. The

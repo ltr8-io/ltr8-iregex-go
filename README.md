@@ -191,9 +191,8 @@ if refusal, ok := errors.AsType[*iregex.ConstraintError](err); ok {
   bad byte, and never about the byte.
 - **A pattern that is no UTF-8 is refused as a syntax error** with the description `pattern is not
   valid UTF-8`, at the first byte that is none, whatever else in the pattern is wrong, even before
-  it. Its position counts the code points before it. The message shows each such byte as `\xNN`,
-  with upper-case digits, and counts each maximal subpart as one code point where it cuts a long
-  pattern:
+  it. Its position counts the code points before that byte. The message shows each such byte as
+  `\xNN`, with upper-case digits, and counts it as one code point where it cuts a long pattern:
 
   ```go
   _, err := iregex.Parse("a\xc3\xa9\xff(")

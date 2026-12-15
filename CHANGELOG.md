@@ -20,8 +20,7 @@ the same in every port.
   is within the default whatever their width, and so is one of up to 4,096 octets. A pattern's
   octets that are no UTF-8 count one for each maximal subpart (Unicode, section 3.9), where each
   byte counted one. The descriptions of a `*ConstraintError` say "in code points" where they said
-  "in UTF-8 bytes". A message that cuts a long pattern counts a maximal subpart as one code point
-  too.
-- The package depends on ltr8-unicode-units-go (`ltr8.io/unicode-units`), for the length and for
-  the maximal subparts, and on nothing else. Until it is released it is fetched from its
-  repository, with `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*`.
+  "in UTF-8 bytes".
+- The package depends on ltr8-unicode-units-go (`ltr8.io/unicode-units`), for the length, and on
+  nothing else. Until it is released it is fetched from its repository,
+  with `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*`.
