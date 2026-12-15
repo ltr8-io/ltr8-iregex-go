@@ -130,7 +130,8 @@ if refusal, ok := errors.AsType[*iregex.ConstraintError](err); ok {
 - **A pattern of a refused length is not malformed**, so its refusal is another error.
   `*ConstraintError` names the option that refused it, `ConstraintMinLength` or
   `ConstraintMaxLength` (the text `MIN_LENGTH` or `MAX_LENGTH`, as in every port), and has no
-  position.
+  position. A minor version may add a constraint; a caller that matches every constraint keeps a
+  default arm.
 - **The length is judged first**, then whether the pattern is UTF-8, then the grammar, and then the
   two fixed limits on [how far a pattern expands and how deeply it nests](#rules-a-newcomer-meets).
   No option raises those.
