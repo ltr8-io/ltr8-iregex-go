@@ -1,3 +1,3 @@
-module github.com/ltr8-io/ltr8-iregex-go
+module ltr8.io/iregex
 
 go 1.26.0

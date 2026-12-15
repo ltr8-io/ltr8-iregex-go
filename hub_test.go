@@ -8,7 +8,7 @@ import (
 	"sync/atomic"
 	"testing"
 
-	iregex "github.com/ltr8-io/ltr8-iregex-go"
+	iregex "ltr8.io/iregex"
 )
 
 // The cases of the suite at the commit SUITE_PIN names, by family, as the hub's README counts them.

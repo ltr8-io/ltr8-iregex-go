@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	iregex "github.com/ltr8-io/ltr8-iregex-go"
+	iregex "ltr8.io/iregex"
 )
 
 // Matching takes work in proportion to the input, at a cost for each code point that the size of

@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	iregex "github.com/ltr8-io/ltr8-iregex-go"
+	iregex "ltr8.io/iregex"
 )
 
 // A Go string may be any bytes, which no case of the suite states. The hub's README, A string that

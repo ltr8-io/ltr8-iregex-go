@@ -14,7 +14,7 @@ import (
 	"sync"
 	"testing"
 
-	iregex "github.com/ltr8-io/ltr8-iregex-go"
+	iregex "ltr8.io/iregex"
 )
 
 func TestZeroValues(t *testing.T) {
