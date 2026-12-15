@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,6 +17,9 @@ import (
 
 	iregex "ltr8.io/iregex"
 )
+
+// unitsModule is the library's one dependency.
+const unitsModule = "ltr8.io/unicode-units"
 
 func TestZeroValues(t *testing.T) {
 	var zero iregex.Regexp
@@ -38,9 +42,8 @@ func TestZeroValues(t *testing.T) {
 		t.Error(err)
 	}
 	var syntax iregex.SyntaxError
-	var constraint iregex.ConstraintError
 	var category iregex.CategoryError
-	for _, s := range []string{syntax.Error(), constraint.Error(), category.Error()} {
+	for _, s := range []string{syntax.Error(), category.Error()} {
 		if s == "" {
 			t.Error("the zero error says nothing")
 		}
@@ -112,7 +115,7 @@ func TestOptions(t *testing.T) {
 	}
 }
 
-func TestTheLengthIsJudgedFirstInBytes(t *testing.T) {
+func TestTheLengthIsJudgedFirstInCodePoints(t *testing.T) {
 	parser, _ := iregex.NewParser(iregex.ParserOptions{MinLength: 2, MaxLength: 5})
 	for _, tc := range []struct {
 		pattern    string
@@ -121,8 +124,11 @@ func TestTheLengthIsJudgedFirstInBytes(t *testing.T) {
 	}{
 		{")", iregex.ConstraintMinLength, false}, // Too short, whatever it holds.
 		{"ab", "", true},
-		{"éé", "", true},                           // Four bytes.
-		{"ééé", iregex.ConstraintMaxLength, false}, // Six bytes, three code points.
+		{"éé", "", true},                              // Two code points, four bytes.
+		{"ééééé", "", true},                           // Five code points, ten bytes.
+		{"éééééé", iregex.ConstraintMaxLength, false}, // Six code points.
+		{"😀😀😀😀😀", "", true},                           // Five code points, 20 bytes.
+		{"😀😀😀😀😀😀", iregex.ConstraintMaxLength, false}, // Six code points.
 		{"a))", "", false},
 		{"))))))", iregex.ConstraintMaxLength, false},
 	} {
@@ -144,22 +150,19 @@ func TestTheLengthIsJudgedFirstInBytes(t *testing.T) {
 	}
 }
 
-func TestAnErrorHoldsThePatternWhole(t *testing.T) {
+func TestAnErrorHoldsNothingOfThePattern(t *testing.T) {
 	long := strings.Repeat("a", 100) + `\d` + strings.Repeat("b", 100)
 	_, err := iregex.Parse(long)
 	var syntax *iregex.SyntaxError
-	if !errors.As(err, &syntax) || syntax.Pattern != long || syntax.Position != 100 {
+	if !errors.As(err, &syntax) || syntax.Position != 100 {
 		t.Fatalf("%v", err)
 	}
-	// The 64 code points from max(0, min(100-32, 202-64)) = 68, each end cut off marked.
-	want := `'\d' is not a valid I-Regexp escape (at position 100 in "...` + strings.Repeat("a", 32) +
-		`\d` + strings.Repeat("b", 30) + `...")`
-	if syntax.Error() != want {
-		t.Errorf("the excerpt:\n got %q\nwant %q", syntax.Error(), want)
+	if want := "invalid I-Regexp escape (at position 100)"; syntax.Error() != want {
+		t.Errorf("the message:\n got %q\nwant %q", syntax.Error(), want)
 	}
 	// The position is in code points: no byte offset.
 	_, err = iregex.Parse("é😀\\d")
-	if !errors.As(err, &syntax) || syntax.Position != 2 || []rune(syntax.Pattern)[syntax.Position] != '\\' {
+	if !errors.As(err, &syntax) || syntax.Position != 2 || []rune("é😀\\d")[syntax.Position] != '\\' {
 		t.Errorf("got %v", err)
 	}
 }
@@ -236,18 +239,34 @@ func TestNoDependencyAndNoRegexp(t *testing.T) {
 		}
 		for _, spec := range src.Imports {
 			path, _ := strconv.Unquote(spec.Path.Value)
+			if path == unitsModule {
+				continue // The one dependency, for the length.
+			}
 			if strings.Contains(path, ".") || strings.HasPrefix(path, "regexp") || path == "unsafe" ||
 				strings.HasPrefix(path, "reflect") {
 				t.Errorf("%s imports %s", file, path)
 			}
 		}
 	}
-	if checked < 8 {
+	if checked < 7 {
 		t.Errorf("only %d source files were read", checked)
 	}
 	mod, err := os.ReadFile("go.mod")
-	if err != nil || strings.Contains(string(mod), "require") {
-		t.Errorf("go.mod: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One require, of ltr8-unicode-units at a released version, and no replace: the module that a
+	// consumer builds is the one go.mod names and not one beside this directory.
+	requires := regexp.MustCompile(`(?m)^\s*(?:require\s+)?(\S+)\s+(v\S+)\s*$`).FindAllStringSubmatch(
+		strings.ReplaceAll(string(mod), "\r", ""), -1)
+	if len(requires) != 1 || requires[0][1] != unitsModule ||
+		!regexp.MustCompile(`^v1\.\d+\.\d+$`).MatchString(requires[0][2]) {
+		t.Errorf("go.mod requires %v, not %s at a released version alone", requires, unitsModule)
+	}
+	for _, word := range []string{"replace", "exclude", "retract", "toolchain", "godebug", "tool "} {
+		if strings.Contains(string(mod), word) {
+			t.Errorf("go.mod holds %q", word)
+		}
 	}
 }
 

@@ -24,7 +24,14 @@ Nothing is released yet.
 
 ## Requirements
 
-Go 1.26 or later, and nothing else: the package uses the standard library alone.
+Go 1.26 or later. The package uses the standard library and one module of the ltr8 family,
+ltr8-unicode-units-go (`ltr8.io/unicode-units`), which counts a pattern's length in code points and
+finds where the octets of a pattern that is no UTF-8 are cut. **The dependency is the released
+version**: `go.mod` requires `ltr8.io/unicode-units v1.0.0`, with no `replace`. It is fetched from
+its repository, which `ltr8.io` names by a `go-import` tag, with
+`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and never from a proxy: `go get`, `go mod download` and
+`go list -m` of an `ltr8.io` path take that variable too. That module depends on nothing, so
+`go.sum` holds it alone.
 
 The package's name is `iregex`, the last element of its import path:
 
@@ -60,8 +67,8 @@ if syntax, ok := errors.AsType[*iregex.SyntaxError](err); ok {
 }
 // Output:
 // 0
-// '\d' is not a valid I-Regexp escape
-// '\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")
+// invalid I-Regexp escape
+// invalid I-Regexp escape (at position 0)
 ```
 
 ## The public surface
@@ -73,7 +80,6 @@ if syntax, ok := errors.AsType[*iregex.SyntaxError](err); ok {
 | Test a whole string | `(*Regexp).Matches(s)` |
 | Get the pattern back | `(*Regexp).Pattern()`, and `String()` |
 | Where and why a pattern was refused | `(*SyntaxError).Position`, `Description`, `Error()` |
-| The pattern refused, whole | `SyntaxError.Pattern`, `ConstraintError.Pattern` |
 | Why a pattern's length was refused | `(*ConstraintError).Constraint`, `Description`, `Error()` |
 | The type of a source of categories | `GeneralCategorySource`, `func(rune) string` |
 | The 29 categories a source answers | `iregex.Categories()` |
@@ -101,15 +107,18 @@ What Go asks of a value besides:
 
 The limit is this library's, and not RFC 9485's, which gives a pattern no greatest length. It
 protects a program that takes patterns from elsewhere and sets no limit of its own. A length is the
-pattern's in UTF-8, in bytes, whatever the language of the port, so that every port refuses the same
-patterns: it is `len(pattern)`. A caller who needs longer patterns says so when the parser is made:
+pattern's in code points, whatever the language of the port, so that every port refuses the same
+patterns: a code point counts one, whether UTF-8 takes one octet or four for it, and in a pattern
+that is no UTF-8 each maximal subpart of the octets that are none counts one (Unicode, section
+3.9). It is `utf8.RuneCountInString(pattern)` for a pattern that is UTF-8, and no `len`. A caller
+who needs longer patterns says so when the parser is made:
 
 ```go
-parser, err := iregex.NewParser(iregex.ParserOptions{MaxLength: 4096}) // up to 4,096 bytes
+parser, err := iregex.NewParser(iregex.ParserOptions{MaxLength: 4096}) // up to 4,096 code points
 if err != nil {
 	panic(err)
 }
-long := strings.Repeat("a|", 1500) + "b" // 3,001 bytes, past the default of 1,024.
+long := strings.Repeat("a|", 1500) + "b" // 3,001 code points, past the default of 1,024.
 re, err := parser.Parse(long)
 fmt.Println(re.Matches("b"), err)
 
@@ -121,7 +130,7 @@ if refusal, ok := errors.AsType[*iregex.ConstraintError](err); ok {
 // Output:
 // true <nil>
 // MAX_LENGTH
-// pattern is longer than the maximum length of 1024 in UTF-8 bytes
+// pattern is longer than the maximum length of 1024 in code points
 ```
 
 - `MaxLength` is from 1 to 8,192, and `MinLength`, 0 by default, from 0 to the `MaxLength`. **A
@@ -132,6 +141,19 @@ if refusal, ok := errors.AsType[*iregex.ConstraintError](err); ok {
   `ConstraintMaxLength` (the text `MIN_LENGTH` or `MAX_LENGTH`, as in every port), and has no
   position. A minor version may add a constraint; a caller that matches every constraint keeps a
   default arm.
+- **A text of `n` octets holds from `n / 4` to `n` code points**, so a pattern of at most
+  `MaxLength` octets is within the limit unread, and one of more than 4 × `MaxLength` octets is
+  refused unread. Only a pattern between is read, and no further than the code point past the
+  limit. The most the limit admits is 4 × `MaxLength` octets: 4,096 by default and 32,768 at the
+  upper bound. A pattern of 1,024 code points is within the default, whether it is `a` or U+1F600
+  that is repeated.
+- **What the length costs**, measured on an Apple M3 Max and Go 1.27.5 with
+  `go test -run '^$' -bench Length`, and varying about a tenth from run to run: 1,024 or 8,192
+  ASCII code points are judged in about 2.5 ns, the length alone settling it; 1,024 of two to four
+  octets in 3.4 to 8.8 µs and 8,192 in 28 to 65 µs, read at 470 to 600 MB/s; a pattern of 4,097
+  octets is refused in about 70 ns, and one of 1,025 ASCII octets in about 0.8 µs, after a read.
+  A parse of a pattern at the limit takes 60 to 106 µs and 177 KB for 1,024 code points and 0.7 to
+  0.8 ms and 2.5 MB for 8,192, whatever the width, so the length is under a sixth of it.
 - **The length is judged first**, then whether the pattern is UTF-8, then the grammar, and then the
   two fixed limits on [how far a pattern expands and how deeply it nests](#rules-a-newcomer-meets).
   No option raises those.
@@ -160,21 +182,22 @@ if refusal, ok := errors.AsType[*iregex.ConstraintError](err); ok {
 - **Matching is by code point**, so `.` matches one supplementary character.
 - **A string that is no UTF-8 matches nothing.** A Go string is any bytes. RFC 9485 matches
   sequences of Unicode scalar values, and a byte at which no well-formed UTF-8 sequence begins is
-  none: each byte of an overlong form, of a sequence cut short, of an encoded surrogate and of a
+  none: the longest start of a well-formed sequence that the bytes hold is one maximal subpart, so
+  `E2 82` before an `a` is one, and each byte of an overlong form, of an encoded surrogate and of a
   value past U+10FFFF counts on its own, so `ED A0 80`, the encoding a lone surrogate would have,
   is three. U+FFFD written as its own three bytes is an ordinary code point. Matching reads the
   string from its start, so a source of categories is asked about the code points before the first
   bad byte, and never about the byte.
 - **A pattern that is no UTF-8 is refused as a syntax error** with the description `pattern is not
-  valid UTF-8`, at the first byte that is none, whatever else in the pattern is wrong, even before
-  it. Its position counts the code points before that byte. The message shows each such byte as
-  `\xNN`, with upper-case digits, and counts it as one code point where it cuts a long pattern:
+  valid UTF-8`, at the first maximal subpart of octets that are none, whatever else in the pattern
+  is wrong, even before it. Its position counts the code points before that subpart, each earlier
+  subpart one. The message shows no octet of the pattern:
 
   ```go
   _, err := iregex.Parse("a\xc3\xa9\xff(")
   fmt.Println(err)
   // Output:
-  // pattern is not valid UTF-8 (at position 2 in "aé\xFF(")
+  // pattern is not valid UTF-8 (at position 2)
   ```
 
 - **The Unicode version is the Go's.** See
@@ -289,31 +312,30 @@ A panic of the function itself propagates unchanged.
   `*ConstraintError`. `Position` is the index, counted in code points from 0, of the first code
   point of the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group, the
   first character of a class range, the quantifier of a piece. A construct cut short by the end of
-  the pattern is reported at its start. `Description` is the reason alone; `Error()` adds the
-  position and the pattern.
+  the pattern is reported at its start. `Description` is the reason alone, the kind of fault
+  and no character of the pattern; `Error()` adds the position.
 - **`Position` is no byte offset.** It counts code points, as every port does, so
-  `[]rune(err.Pattern)[err.Position]` is the first character of the construct refused, a
+  `[]rune(pattern)[err.Position]` is the first character of the construct refused, a
   supplementary character before it counting as one and a multi-byte one too. For a pattern that
   is no UTF-8, it counts the code points before the first bad byte.
 
   ```go
-  _, err := iregex.Parse("\U0001f600\\d")
+  pattern := "\U0001f600\\d"
+  _, err := iregex.Parse(pattern)
 
   syntax, _ := errors.AsType[*iregex.SyntaxError](err)
-  fmt.Println(syntax.Position)                                  // Code points, no bytes.
-  fmt.Println(string([]rune(syntax.Pattern)[syntax.Position:])) // From the backslash on.
+  fmt.Println(syntax.Position)                           // Code points, no bytes.
+  fmt.Println(string([]rune(pattern)[syntax.Position:])) // From the backslash on.
   // Output:
   // 1
   // \d
   ```
 
-- **A refusal's message can be logged whatever the pattern.** `Error()` shows a pattern longer than
-  64 code points as the 64 around the position refused, each end cut off marked `...`, and shows a
-  control character (U+0000 to U+001F, U+007F to U+009F), U+2028, U+2029, a bidirectional control
-  (U+061C, U+200E, U+200F, U+202A to U+202E, U+2066 to U+2069) as `\uXXXX`, and a byte that is no
-  UTF-8 as `\xNN`, in the pattern and in the description alike, so a pattern cannot break, forge or
-  reorder a line of a log. `Pattern` is the pattern exactly as passed, and is the caller's to log
-  or not.
+- **A refusal holds nothing of the pattern, so it can be logged whatever the pattern.** `Error()` is
+  the description and the position, as in `invalid I-Regexp escape (at position 0)`, and a refusal
+  for a length is its description alone. No field holds an octet of the pattern or a value made from
+  it. The description is from a fixed set, each naming the kind of fault. A caller that shows the
+  pattern with the refusal quotes it itself, with `units.Quote` of `ltr8.io/unicode-units`.
 - **A pattern that expands too far is refused at parse.** A bounded quantifier is compiled by
   repeating its atom, and the automaton may hold at most 200,000 instructions, the final accepting
   one included. A character, `.`, a class or a category escape is one instruction, so `a{199999}`
@@ -350,6 +372,7 @@ A panic of the function itself propagates unchanged.
 ## Building
 
 ```sh
+export GOPRIVATE='github.com/ltr8-io/*,ltr8.io/*'   # ltr8-unicode-units, from its repository
 ./scripts/fetch-suite.sh    # the project's conformance suite, into .suite/, at SUITE_PIN
 test -z "$(gofmt -l .)"
 go mod tidy -diff

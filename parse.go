@@ -2,8 +2,6 @@ package iregex
 
 import (
 	"sort"
-	"strconv"
-	"strings"
 )
 
 // The tree a pattern is read into. RFC 9485's grammar is the one of its section 3, whose
@@ -121,7 +119,7 @@ func parse(p []rune) (*alt, *fault) {
 			continue
 		case ')':
 			if len(stack) == 1 {
-				return nil, &fault{"unexpected ')'", i}
+				return nil, &fault{"unexpected closing parenthesis", i}
 			}
 			top.endBranch(-1)
 			stack = stack[:len(stack)-1]
@@ -135,7 +133,7 @@ func parse(p []rune) (*alt, *fault) {
 			i++
 			continue
 		case '*', '+', '?', '{', '}', ']':
-			return nil, &fault{"unexpected '" + string(c) + "' where an atom was expected", i}
+			return nil, &fault{"unexpected character where an atom was expected", i}
 		case '.':
 			a = atom{kind: atomAny, pos: i}
 			i++
@@ -166,7 +164,7 @@ func parse(p []rune) (*alt, *fault) {
 		owner.cur = append(owner.cur, pc)
 	}
 	if len(stack) > 1 {
-		return nil, &fault{"expected ')'", stack[len(stack)-1].open}
+		return nil, &fault{"expected a closing parenthesis", stack[len(stack)-1].open}
 	}
 	stack[0].endBranch(-1)
 	return stack[0].alt, nil
@@ -191,9 +189,9 @@ func (e escape) atom(pos int) atom {
 func parseEscape(p []rune, i int, inClass bool) (escape, int, *fault) {
 	if i+1 >= len(p) {
 		if inClass {
-			return escape{}, 0, &fault{"trailing '\\' in character class", i}
+			return escape{}, 0, &fault{"trailing backslash in character class", i}
 		}
-		return escape{}, 0, &fault{"trailing '\\' escape", i}
+		return escape{}, 0, &fault{"trailing backslash", i}
 	}
 	c := p[i+1]
 	switch c {
@@ -207,38 +205,23 @@ func parseEscape(p []rune, i int, inClass bool) (escape, int, *fault) {
 		return escape{r: '\t'}, i + 2, nil
 	case 'p', 'P':
 		if i+2 >= len(p) || p[i+2] != '{' {
-			return escape{}, 0, &fault{"expected '{'", i}
+			return escape{}, 0, &fault{"expected an opening brace", i}
 		}
 		end := i + 3
 		for end < len(p) && p[end] != '}' {
 			end++
 		}
 		if end == len(p) {
-			return escape{}, 0, &fault{"expected '}'", i}
+			return escape{}, 0, &fault{"expected a closing brace", i}
 		}
 		name := p[i+3 : end]
 		mask, ok := categoryMasks[string(name)]
 		if !ok {
-			return escape{}, 0, &fault{"'\\" + string(c) + "{" + quoteName(name) +
-				"}' is not a valid I-Regexp Unicode category", i}
+			return escape{}, 0, &fault{"invalid I-Regexp Unicode category", i}
 		}
 		return escape{isCat: true, mask: mask, negated: c == 'P'}, end + 1, nil
 	}
-	return escape{}, 0, &fault{"'\\" + showRune(c) + "' is not a valid I-Regexp escape", i}
-}
-
-// quoteName shows the first 16 code points of a category name a description quotes.
-func quoteName(name []rune) string {
-	const most = 16
-	var b strings.Builder
-	for k, r := range name {
-		if k == most {
-			b.WriteString("...")
-			break
-		}
-		b.WriteString(showRune(r))
-	}
-	return b.String()
+	return escape{}, 0, &fault{"invalid I-Regexp escape", i}
 }
 
 // quantify reads the quantifier after the atom that ends at i, if there is one.
@@ -297,11 +280,10 @@ func rangeQuantifier(p []rune, q int, pc piece) (piece, int, *fault) {
 		}
 	}
 	if hi >= 0 && lo > hi {
-		return pc, 0, &fault{"quantifier {" + strconv.FormatInt(lo, 10) + "," +
-			strconv.FormatInt(hi, 10) + "} is out of order", q}
+		return pc, 0, &fault{"quantifier bounds are out of order", q}
 	}
 	if i >= len(p) || p[i] != '}' {
-		return pc, 0, &fault{"expected '}'", q}
+		return pc, 0, &fault{"expected a closing brace", q}
 	}
 	pc.min, pc.max, pc.qpos = lo, hi, q
 	return pc, i + 1, nil
@@ -338,7 +320,7 @@ func parseClass(p []rune, open int) (*class, int, *fault) {
 					return nil, 0, unterminated
 				}
 				if p[i+1] != ']' {
-					return nil, 0, &fault{"'-' is not valid inside a character class", i}
+					return nil, 0, &fault{"invalid character inside a character class", i}
 				}
 			}
 			cl.ranges = append(cl.ranges, rng{'-', '-'})
@@ -364,19 +346,18 @@ func parseClass(p []rune, open int) (*class, int, *fault) {
 			}
 			if p[i+1] != ']' {
 				if p[i+1] == '-' {
-					return nil, 0, &fault{"'-' is not valid inside a character class", i + 1}
+					return nil, 0, &fault{"invalid character inside a character class", i + 1}
 				}
 				// A category is no end of a range, and is read as an escape that is none.
 				if p[i+1] == '\\' && i+2 < len(p) && (p[i+2] == 'p' || p[i+2] == 'P') {
-					return nil, 0, &fault{"'\\" + string(p[i+2]) + "' is not a valid I-Regexp escape", i + 1}
+					return nil, 0, &fault{"invalid I-Regexp escape", i + 1}
 				}
 				hi, after, _, f := classChar(p, i+1)
 				if f != nil {
 					return nil, 0, f
 				}
 				if hi < lo {
-					return nil, 0, &fault{"character range '" + showRune(lo) + "-" + showRune(hi) +
-						"' is out of order", at}
+					return nil, 0, &fault{"character range is out of order", at}
 				}
 				cl.ranges = append(cl.ranges, rng{lo, hi})
 				i = after
@@ -402,7 +383,7 @@ func classChar(p []rune, i int) (r rune, next int, cat *escape, f *fault) {
 		}
 		return e.r, next, nil, nil
 	case '[':
-		return 0, 0, nil, &fault{"'[' is not valid inside a character class", i}
+		return 0, 0, nil, &fault{"invalid character inside a character class", i}
 	}
 	return p[i], i + 1, nil, nil
 }

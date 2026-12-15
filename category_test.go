@@ -221,7 +221,7 @@ func TestABadAnswerIsACategoryError(t *testing.T) {
 			t.Errorf("%q: got %v, %v", answer, ok, err)
 			continue
 		}
-		shown := strings.ReplaceAll(answer, "\xff", `\xFF`) // A byte that is no UTF-8 is an escape.
+		shown := strings.ReplaceAll(answer, "\xff", "\ufffd") // A byte that is no UTF-8 is one U+FFFD.
 		if want := "the general category source returned '" + shown + "' for U+00E9, " +
 			"which is not a two-letter general category other than Cs"; bad.Error() != want {
 			t.Errorf("message %q, want %q", bad.Error(), want)
@@ -263,7 +263,7 @@ func TestAMessageForALongAnswerIsCutAtACharacter(t *testing.T) {
 		{strings.Repeat("x", 65), strings.Repeat("x", 64) + "..."},
 		// Each é is two bytes, and the cut is after 64 of them, never between the two.
 		{strings.Repeat("é", 70), strings.Repeat("é", 64) + "..."},
-		{"x\n\u202e\xff", `x\u000A\u202E\xFF`},
+		{"x\n\u202e\xff", "x\\u000A\\u202E\ufffd"},
 		{"", ""},
 	} {
 		e := &iregex.CategoryError{Rune: 0x1f600, Answer: tc.answer}

@@ -1,12 +1,12 @@
 # ltr8-iregex-go — RFC 9485 I-Regexp
 
-A Go package, `iregex`: `parse.go` reads a pattern into a tree, `compile.go` compiles the tree to
-a program and limits how far it expands, and `match.go` matches whole strings against the program
+A Go package, `iregex`: `parse.go` reads a pattern into a tree, `compile.go` compiles the tree to a
+program and limits how far it expands, and `match.go` matches whole strings against the program
 without backtracking. `iregex.go` is the public surface, `errors.go` the three errors, `category.go`
-the general categories and `show.go` how a message shows a pattern. It depends on nothing outside
-the standard library. Never delegate to package `regexp`, not even to scan: it is a laxer superset
-of I-Regexp and takes more than the RFC does. Tests may use it as a second opinion, and it never
-judges.
+the general categories. It depends on the standard library and on ltr8-unicode-units-go, for what a
+text's units answer (The one dependency). Never delegate to package `regexp`, not even to scan: it
+is a laxer superset of I-Regexp and takes more than the RFC does. Tests may use it as a second
+opinion, and it never judges.
 
 `README.md` is the account a consumer reads. Outstanding work is the hub's issues, and this
 repository keeps no list of its own.
@@ -44,11 +44,33 @@ The library was written from RFC 9485 and the hub's conformance suite, at its co
 and from no other port's code. Its answers that the suite does not state, and what it does
 differently from the other ports, are in the README and below (Its design in Go).
 
+## The one dependency
+
+The package depends on ltr8-unicode-units-go (the module `ltr8.io/unicode-units`) for what a text's
+units answer. It uses `LongerThanCodePoints` and `ShorterThanCodePoints` for the length of a pattern
+in code points, which read no octet where the length in octets settles it; `CheckString` and
+`CodePointIndexInString` to refuse a pattern that is no UTF-8 at its position in code points;
+`ByteIndexInString` and `Escape` to cut and show a bad source's answer; and `CodePointName` to name
+a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.0`, the released
+version, with no `replace`, and nothing else: that module has no dependency, so `go.sum` holds it
+alone. CI and the differential harness fetch it from its repository, with
+`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and no proxy: ltr8.io serves the go-import for it. **No
+Go tag is made until every port of ltr8-iregex is ready**.
+
+The hub's differential harness builds this port with the dependency: its `run.py`, in
+`conformance/differential/`, sets `GOPRIVATE`, `GOFLAGS=-mod=mod` and `GOWORK=off`, and replaces
+`ltr8.io/iregex` by this directory, whose `go.mod` then names the units module for it.
+
+The library keeps no copy of what the units library answers, and holds no quotation: a refusal
+holds nothing of the pattern, so no message shows any of it. The answer of a bad category source is
+shown by units' `Escape`.
+
 ## Build
 
 **This list is the CI job, in order** (`.github/workflows/ci.yml`).
 
 ```bash
+export GOPRIVATE='github.com/ltr8-io/*,ltr8.io/*'   # every go command, as CI sets it
 ./scripts/fetch-suite.sh           # the conformance suite, into .suite/, at SUITE_PIN
 test -z "$(gofmt -l .)"
 go mod tidy -diff
@@ -105,7 +127,8 @@ and the standards' `docs/port-setup.md`, Go.
 
 ## Conventions
 
-- Go 1.26.0 and no dependency, for the tests too. No `unsafe`, no `reflect`.
+- Go 1.26.0, and one dependency, ltr8-unicode-units-go, which the tests use too. No `unsafe`, no
+  `reflect`.
 - **A comment says why, never what.** Present tense, current contract: no dates, no "used to", no
   "no longer". An edit deletes the comments it makes untrue. A doc comment of the public surface is
   the one place a comment says what.
@@ -121,8 +144,8 @@ and the standards' `docs/port-setup.md`, Go.
 Each is easy to break silently; the test that holds it is named.
 
 - **Every case of the hub's suite runs and passes**, but those that hold a lone surrogate, which a
-  Go string cannot hold, and the counts are asserted (`TestHub`): 16,515 cases in 11 files, 3,317
-  skipped by the contract's rule for arrays, 13,198 run. Two of the cases run are held to the
+  Go string cannot hold, and the counts are asserted (`TestHub`): 16,609 cases in 11 files, 3,317
+  skipped by the contract's rule for arrays, 13,292 run. Two of the cases run are held to the
   port's rule for a `MaxLength` of 0 instead of the hub's, which refuses it (below).
   `suite_test.go` reads a hub's suite and knows nothing of the library.
 - **The reader fails what is wrong**: a planted wrong position, description, message, verdict,
@@ -134,12 +157,19 @@ Each is easy to break silently; the test that holds it is named.
   parser of RFC 9485's ABNF and a matcher by sets of positions, and asks both what the library
   accepts and matches, over random patterns, mutated ones and fuzzed ones. Package `regexp` is a
   third opinion over the patterns it reads alike (`TestRandomPatternsAgainstTheStandardLibrary`).
-- **The length is judged first, in bytes of `len(pattern)`**, then UTF-8, then the grammar, then the
-  expansion (`TestTheLengthIsJudgedFirstInBytes`, `TestALengthIsJudgedBeforeTheBytes`, the suite's
-  `lengths` family).
-- **A byte that is no UTF-8 is its own code point of no kind.** A pattern holding one is refused at
-  the first, whatever else is wrong; an input holding one matches nothing; the message shows it as
-  `\xNN` and counts it once (`utf8_test.go`).
+- **The length is judged first, in code points**, then UTF-8, then the grammar, then the expansion
+  (`TestTheLengthIsJudgedFirstInCodePoints`, `TestALengthIsJudgedBeforeTheBytes`, the suite's
+  `lengths` family). A code point counts one at any width, at 1,024 and at 8,192, and a pattern of
+  at most `MaxLength` octets is within the limit and one of more than 4 × `MaxLength` is refused,
+  both unread, so only the band between is read
+  (`TestTheDefaultAndTheUpperBoundCountCodePointsOfEveryWidth`,
+  `TestTheBandBetweenTheLimitAndFourTimesItIsRead`, `TestTheLeastLengthCountsCodePointsToo`).
+- **Octets that are no UTF-8 count one for each maximal subpart** (Unicode, section 3.9), in the
+  length: `E2 82` is one, `C0 80` two and `ED A0 80` three
+  (`TestIllFormedOctetsCountOneAMaximalSubpart`, `TestRandomTextIsRefusedAtItsCountOfCodePoints`,
+  which counts by a reading of Table 3-7 of its own). A pattern holding such octets is refused at
+  the first, whatever else is wrong, at the position in code points before it; an input holding
+  them matches nothing; the message shows no octet of the pattern (`utf8_test.go`).
 - **The expansion limit is 200,000 instructions, the accepting one included**, charged where each
   instruction and each copy is made, so that a refusal names the construct that crosses it. The
   count is the suite's README's, in The size of a pattern, and What is read before what. The
@@ -174,8 +204,8 @@ Each is easy to break silently; the test that holds it is named.
   is seen (`TestZeroValues`, `TestAnIgnoredErrorIsSeenAsANilPanic`).
 - **A `Regexp` and a `Parser` never change and are safe between goroutines**; the race detector runs
   in CI (`TestAMatchIsSafeBetweenGoroutines`, `TestAParsedPatternDoesNotChange`).
-- **No dependency outside the standard library, and no `regexp` in the library**
-  (`TestNoDependencyAndNoRegexp`).
+- **No dependency but ltr8-unicode-units, required at a released version with no `replace`, and no
+  `regexp` in the library** (`TestNoDependencyAndNoRegexp`).
 - **The README's examples are the example tests** (`TestReadmeExamplesAreRun`).
 
 ## Its design in Go
@@ -199,7 +229,9 @@ hub's to record, in its `docs/differences.md`.
   not removed.
 - A `MaxLength` of 0 is one not set, as in ltr8-number-go: options are a struct whose 0 is the
   default. The hub's suite refuses it, so two cases are held to this rule (`TestHub`).
-- A length is `len(pattern)`, which is the bytes of UTF-8 the contract counts.
+- A length is the pattern's code points, by `units.LongerThanCodePoints` and
+  `units.ShorterThanCodePoints` on the string: the Go has no read of a `[]byte`, so the `Bytes`
+  forms are not used.
 - A pattern or a string that is no UTF-8 is answered as the hub's README, A string that is no UTF-8,
   says.
 - A `Regexp` cannot be compared with `==`, for it holds the source, a func, which makes the type

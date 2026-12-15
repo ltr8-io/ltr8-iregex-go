@@ -38,27 +38,28 @@ func ExampleParse_refused() {
 	}
 	// Output:
 	// 0
-	// '\d' is not a valid I-Regexp escape
-	// '\d' is not a valid I-Regexp escape (at position 0 in "\d{4}")
+	// invalid I-Regexp escape
+	// invalid I-Regexp escape (at position 0)
 }
 
 func ExampleSyntaxError_position() {
-	_, err := iregex.Parse("\U0001f600\\d")
+	pattern := "\U0001f600\\d"
+	_, err := iregex.Parse(pattern)
 
 	syntax, _ := errors.AsType[*iregex.SyntaxError](err)
-	fmt.Println(syntax.Position)                                  // Code points, no bytes.
-	fmt.Println(string([]rune(syntax.Pattern)[syntax.Position:])) // From the backslash on.
+	fmt.Println(syntax.Position)                           // Code points, no bytes.
+	fmt.Println(string([]rune(pattern)[syntax.Position:])) // From the backslash on.
 	// Output:
 	// 1
 	// \d
 }
 
 func ExampleParser() {
-	parser, err := iregex.NewParser(iregex.ParserOptions{MaxLength: 4096}) // up to 4,096 bytes
+	parser, err := iregex.NewParser(iregex.ParserOptions{MaxLength: 4096}) // up to 4,096 code points
 	if err != nil {
 		panic(err)
 	}
-	long := strings.Repeat("a|", 1500) + "b" // 3,001 bytes, past the default of 1,024.
+	long := strings.Repeat("a|", 1500) + "b" // 3,001 code points, past the default of 1,024.
 	re, err := parser.Parse(long)
 	fmt.Println(re.Matches("b"), err)
 
@@ -70,7 +71,7 @@ func ExampleParser() {
 	// Output:
 	// true <nil>
 	// MAX_LENGTH
-	// pattern is longer than the maximum length of 1024 in UTF-8 bytes
+	// pattern is longer than the maximum length of 1024 in code points
 }
 
 func ExampleParserOptions_generalCategory() {
@@ -118,7 +119,7 @@ func ExampleParse_notUTF8() {
 	_, err := iregex.Parse("a\xc3\xa9\xff(")
 	fmt.Println(err)
 	// Output:
-	// pattern is not valid UTF-8 (at position 2 in "aé\xFF(")
+	// pattern is not valid UTF-8 (at position 2)
 }
 
 // A source is a function of a code point. This one calls every letter of the Greek script a Lu, and

@@ -2,43 +2,33 @@ package iregex
 
 import (
 	"strconv"
-	"strings"
+
+	units "ltr8.io/unicode-units"
 )
 
-// A SyntaxError is the refusal of a pattern that is no I-Regexp. It carries the pattern whole, so
-// it is not safe to put in front of a user who must not see it; Error shows an excerpt that a log
-// can hold whatever the pattern is.
+// A SyntaxError is the refusal of a pattern that is no I-Regexp. It holds nothing of the pattern,
+// so it is safe to log whatever the pattern holds. A caller that shows the pattern with the refusal
+// quotes it itself, with [units.Quote].
 //
 // The Description and the message are the same text in every port of the library.
 type SyntaxError struct {
-	// Description is the reason alone, such as "'\d' is not a valid I-Regexp escape".
+	// Description is the reason alone, the kind of fault and no character of the pattern, such as
+	// "invalid I-Regexp escape".
 	Description string
 	// Position is the index of the construct refused, counted in code points from the start of the
 	// pattern: no byte offset. A supplementary character before it counts as one, so for a pattern
-	// of valid UTF-8, []rune(Pattern)[Position] is the first code point of the construct, or
+	// of valid UTF-8, []rune(pattern)[Position] is the first code point of the construct, or
 	// Position is the length of the pattern in code points where it is cut short.
 	//
-	// A pattern that is not valid UTF-8 is refused at the first byte that is none, and Position
-	// counts the code points before it.
+	// A pattern that is not valid UTF-8 is refused at its first maximal subpart of octets that are
+	// none, and Position counts the code points before it.
 	Position int
-	// Pattern is the pattern exactly as it was passed.
-	Pattern string
 }
 
-// Error is the message: the description, the position and the pattern as shown. A pattern longer
-// than 64 code points is shown as the 64 around the position, each end cut off marked "...", and
-// a control character, U+2028, U+2029, a bidirectional control, and each byte that is no UTF-8 are
-// written as an escape.
+// Error is the message: the description and the position, as in "invalid I-Regexp escape (at
+// position 0)".
 func (e *SyntaxError) Error() string {
-	var b strings.Builder
-	b.WriteString(e.Description)
-	b.WriteString(" (at position ")
-	b.WriteString(strconv.Itoa(e.Position))
-	b.WriteString(` in "`)
-	shown := decode(e.Pattern, -1)
-	showWindow(&b, shown.elems, e.Position, shown.more)
-	b.WriteString(`")`)
-	return b.String()
+	return e.Description + " (at position " + strconv.Itoa(e.Position) + ")"
 }
 
 // A Constraint names the option that refused a pattern for its length. A minor version may add a
@@ -53,27 +43,17 @@ const (
 )
 
 // A ConstraintError is the refusal of a pattern for its length. The pattern is not malformed: the
-// library declines it, so this is no [*SyntaxError], and it has no position.
+// library declines it, so this is no [*SyntaxError], and it has no position. It holds nothing of
+// the pattern.
 type ConstraintError struct {
 	Constraint Constraint
-	// Description is the reason alone: "pattern is longer than the maximum length of 1024 in UTF-8
-	// bytes".
+	// Description is the reason alone: "pattern is longer than the maximum length of 1024 in code
+	// points".
 	Description string
-	// Pattern is the pattern exactly as it was passed.
-	Pattern string
 }
 
-// Error is the description and the pattern as shown, from its start: whole where it is at most 64
-// code points long, and otherwise its first 64 and "...".
-func (e *ConstraintError) Error() string {
-	var b strings.Builder
-	b.WriteString(e.Description)
-	b.WriteString(` (in "`)
-	shown := decode(e.Pattern, 64)
-	showWindow(&b, shown.elems, 0, shown.more)
-	b.WriteString(`")`)
-	return b.String()
-}
+// Error is the description.
+func (e *ConstraintError) Error() string { return e.Description }
 
 // A CategoryError reports that a source of general categories answered something that is no
 // category, while a match asked it. Only a source the caller passed can cause it.
@@ -84,20 +64,24 @@ type CategoryError struct {
 	Answer string
 }
 
-// Error names the code point and the answer, in single quotes. The answer is shown as a pattern is
-// in a message: at most 64 code points, each byte that is no UTF-8 and each control character as an
-// escape, and "..." where it goes on. It is never cut between the bytes of a character.
+// Error names the code point and the answer, in single quotes. The answer is shown as the first 64
+// code points of it, escaped as a quotation escapes text, and "..." where it goes on.
 func (e *CategoryError) Error() string {
-	var b strings.Builder
-	b.WriteString("the general category source returned '")
-	d := decode(e.Answer, shownLength)
-	for _, el := range d.elems {
-		writeElem(&b, el)
+	answer, more := e.Answer, false
+	if at, err := units.ByteIndexInString(answer, shownLength); err == nil && at < len(answer) {
+		answer, more = answer[:at], true
 	}
-	if d.more {
-		b.WriteString("...")
+	name, err := units.CodePointName(e.Rune)
+	if err != nil {
+		name = "an invalid code point"
 	}
-	b.WriteString("' for U+" + upperHex(uint32(e.Rune), 4) +
-		", which is not a two-letter general category other than Cs")
-	return b.String()
+	shown := units.Escape(answer)
+	if more {
+		shown += "..."
+	}
+	return "the general category source returned '" + shown + "' for " + name +
+		", which is not a two-letter general category other than Cs"
 }
+
+// shownLength is the code points of a source's answer that a message shows.
+const shownLength = 64

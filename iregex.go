@@ -1,13 +1,15 @@
 package iregex
 
 import (
+	"errors"
 	"fmt"
 	"strconv"
-	"unicode/utf8"
+
+	units "ltr8.io/unicode-units"
 )
 
 const (
-	// DefaultMaxLength is the MaxLength of a parser that sets none, in bytes of UTF-8.
+	// DefaultMaxLength is the MaxLength of a parser that sets none, in code points.
 	DefaultMaxLength = 1024
 	// MaxLengthLimit is the greatest MaxLength a parser may set. A longer pattern is read by a
 	// parser of one's own.
@@ -16,9 +18,9 @@ const (
 
 // ParserOptions says which patterns a [Parser] reads. Its zero value is the defaults.
 type ParserOptions struct {
-	// MinLength is the least length of a pattern, in bytes of UTF-8. It is from 0 to MaxLength.
+	// MinLength is the least length of a pattern, in code points. It is from 0 to MaxLength.
 	MinLength int
-	// MaxLength is the greatest, in bytes of UTF-8. It is from 1 to [MaxLengthLimit]. A 0 is not
+	// MaxLength is the greatest, in code points. It is from 1 to [MaxLengthLimit]. A 0 is not
 	// set, and means [DefaultMaxLength]: the other ports refuse a 0.
 	MaxLength int
 	// GeneralCategory answers \p{..} and \P{..}. Nil is the Unicode data of the Go that builds the
@@ -65,41 +67,42 @@ type Regexp struct {
 	source  GeneralCategorySource // A func, so that == on a Regexp does not compile.
 }
 
-// Parse reads a pattern under the defaults: at most [DefaultMaxLength] bytes, and the categories
-// of package unicode. It refuses with a [*SyntaxError] a pattern that is no I-Regexp, and with a
-// [*ConstraintError] one of a length the parser declines. No pattern panics.
+// Parse reads a pattern under the defaults: at most [DefaultMaxLength] code points, and the
+// categories of package unicode. It refuses with a [*SyntaxError] a pattern that is no I-Regexp,
+// and with a [*ConstraintError] one of a length the parser declines. No pattern panics.
 func Parse(pattern string) (*Regexp, error) { return Parser{}.Parse(pattern) }
 
 // Parse reads a pattern. A pattern is judged in this order, and refused for the first thing wrong:
-// its length in bytes, then whether it is UTF-8, then the grammar with its nesting limit, from the
-// left, then the limit of 200,000 instructions on what it expands to.
+// its length in code points, then whether it is UTF-8, then the grammar with its nesting limit,
+// from the left, then the limit of 200,000 instructions on what it expands to.
 func (p Parser) Parse(pattern string) (*Regexp, error) {
-	if limit := p.minLength; len(pattern) < limit {
+	if limit := p.minLength; units.ShorterThanCodePoints(pattern, int64(limit)) {
 		return nil, &ConstraintError{ConstraintMinLength,
 			"pattern is shorter than the minimum length of " + strconv.Itoa(limit) +
-				" in UTF-8 bytes", pattern}
+				" in code points"}
 	}
-	if limit := orDefault(p.maxLength); len(pattern) > limit {
+	if limit := orDefault(p.maxLength); units.LongerThanCodePoints(pattern, int64(limit)) {
 		return nil, &ConstraintError{ConstraintMaxLength,
 			"pattern is longer than the maximum length of " + strconv.Itoa(limit) +
-				" in UTF-8 bytes", pattern}
+				" in code points"}
 	}
-	runes := make([]rune, 0, len(pattern))
-	for i := 0; i < len(pattern); {
-		r, w := utf8.DecodeRuneInString(pattern[i:])
-		if r == utf8.RuneError && w == 1 {
-			return nil, &SyntaxError{"pattern is not valid UTF-8", len(runes), pattern}
+	// A pattern that is no UTF-8 is refused at its first maximal subpart, counted in code points.
+	if err := units.CheckString(pattern); err != nil {
+		var bad *units.SyntaxError
+		if errors.As(err, &bad) {
+			at, _ := units.CodePointIndexInString(pattern, bad.Index)
+			return nil, &SyntaxError{"pattern is not valid UTF-8", at}
 		}
-		runes = append(runes, r)
-		i += w
+		return nil, &SyntaxError{"pattern is not valid UTF-8", 0}
 	}
-	root, f := parse(runes)
+	// The length passed and the text is UTF-8, so no more than the limit's code points are held.
+	root, f := parse([]rune(pattern))
 	var prog *program
 	if f == nil {
 		prog, f = compile(root)
 	}
 	if f != nil {
-		return nil, &SyntaxError{f.description, f.position, pattern}
+		return nil, &SyntaxError{f.description, f.position}
 	}
 	return &Regexp{pattern: pattern, prog: prog, source: p.source}, nil
 }
