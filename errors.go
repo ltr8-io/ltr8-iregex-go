@@ -51,7 +51,8 @@ type ConstraintError struct {
 	// points".
 	Description string
 	// Bound is the MinLength or the MaxLength, in code points, that the pattern was held to. It is
-	// the option's figure and nothing of the pattern.
+	// the option's figure and nothing of the pattern. A caller that builds the error sets Bound,
+	// since Go's zero value is 0, and -1 means none.
 	Bound int
 }
 
