@@ -5,6 +5,16 @@ port; its patch is this port's own.
 
 ## Unreleased
 
+- Added: `*LimitError`, the refusal of a pattern past a limit no option moves: an expansion to more
+  than 200,000 instructions, groups nested more than 1,000 deep, and a quantifier's count past 2^31
+  - 1. It holds the `Limit` (`LimitExpansion`, `LimitNesting`, `LimitQuantity`), its `Bound` as an
+  `int64`, and the `Description` and `Position` of a syntax error. The three were a `*SyntaxError`.
+  A caller that switches over the kinds of refusal keeps a default arm. (`Refs
+  ltr8-io/ltr8-iregex#38`)
+- Added: `ParserError`, an interface that `*SyntaxError`, `*ConstraintError` and `*LimitError` alone
+  implement, the target of `errors.As` for any, and `ConstraintError.Bound`, the `MinLength` or
+  `MaxLength` that a pattern was held to, in code points. The conformance suite is pinned to the
+  hub's `main` of 2026-12-16, whose README lists the three limits. (`Refs ltr8-io/ltr8-iregex#38`)
 - Added: I-Regexp, RFC 9485, for Go. `iregex.Parse` reads a pattern against the RFC's grammar and
   `Regexp.Matches` tests whether a whole string is in its language, in time linear in the string,
   with no backtracking. A pattern is at most 1,024 code points by default, and a `Parser`

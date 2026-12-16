@@ -80,7 +80,9 @@ if syntax, ok := errors.AsType[*iregex.SyntaxError](err); ok {
 | Test a whole string | `(*Regexp).Matches(s)` |
 | Get the pattern back | `(*Regexp).Pattern()`, and `String()` |
 | Where and why a pattern was refused | `(*SyntaxError).Position`, `Description`, `Error()` |
-| Why a pattern's length was refused | `(*ConstraintError).Constraint`, `Description`, `Error()` |
+| Why a pattern's length was refused | `(*ConstraintError).Constraint`, `Bound`, `Description`, `Error()` |
+| A pattern past a limit | `(*LimitError).Limit`, `Bound`, `Position`, `Description`, `Error()` |
+| Any refusal of a parse | `ParserError`, an interface that the three error types alone implement |
 | The type of a source of categories | `GeneralCategorySource`, `func(rune) string` |
 | The 29 categories a source answers | `iregex.Categories()` |
 
@@ -139,8 +141,17 @@ if refusal, ok := errors.AsType[*iregex.ConstraintError](err); ok {
 - **A pattern of a refused length is not malformed**, so its refusal is another error.
   `*ConstraintError` names the option that refused it, `ConstraintMinLength` or
   `ConstraintMaxLength` (the text `MIN_LENGTH` or `MAX_LENGTH`, as in every port), and has no
-  position. A minor version may add a constraint; a caller that matches every constraint keeps a
+  position. Its `Bound` is the `MinLength` or the `MaxLength` that the pattern was held to, in code
+  points. A minor version may add a constraint; a caller that matches every constraint keeps a
   default arm.
+- **A pattern past a limit no option moves is no syntax error.** A pattern that expands to more than
+  200,000 instructions, nests more than 1,000 groups, or has a quantifier's count past 2^31 - 1 is
+  refused with a `*LimitError`, whose `Limit` is `LimitExpansion`, `LimitNesting` or `LimitQuantity`
+  (the text `EXPANSION`, `NESTING`, `QUANTITY`), whose `Bound` is that figure as an `int64`, and
+  which has the `Description` and the `Position` of a syntax error. A caller who needs such a
+  pattern reads it another way. The three errors are each a `ParserError`, so `errors.As` with a
+  `ParserError` finds any refusal, and a caller keeps a default arm: a minor version may add a
+  kind.
 - **A text of `n` octets holds from `n / 4` to `n` code points**, so a pattern of at most
   `MaxLength` octets is within the limit unread, and one of more than 4 × `MaxLength` octets is
   refused unread. Only a pattern between is read, and no further than the code point past the
@@ -308,12 +319,12 @@ A panic of the function itself propagates unchanged.
 - **Parse once, match many.** `Parse` validates the pattern and compiles it to an automaton that
   every `Matches` reuses. A `Regexp` holds nothing a match changes, so it may be shared between
   goroutines, and a source of categories may itself match.
-- **Errors come only from parsing.** `Matches` raises neither `*SyntaxError` nor
-  `*ConstraintError`. `Position` is the index, counted in code points from 0, of the first code
-  point of the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group, the
-  first character of a class range, the quantifier of a piece. A construct cut short by the end of
-  the pattern is reported at its start. `Description` is the reason alone, the kind of fault
-  and no character of the pattern; `Error()` adds the position.
+- **Errors come only from parsing.** `Matches` raises none of `*SyntaxError`, `*ConstraintError` and
+  `*LimitError`. `Position` is the index, counted in code points from 0, of the first code point of
+  the construct refused: the `\` of an escape, the `[` of a class, the `(` of a group, the first
+  character of a class range, the quantifier of a piece. A construct cut short by the end of the
+  pattern is reported at its start. `Description` is the reason alone, the kind of fault and no
+  character of the pattern; `Error()` adds the position.
 - **`Position` is no byte offset.** It counts code points, as every port does, so
   `[]rune(pattern)[err.Position]` is the first character of the construct refused, a
   supplementary character before it counting as one and a multi-byte one too. For a pattern that

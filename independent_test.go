@@ -1,6 +1,7 @@
 package iregex_test
 
 import (
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"regexp"
@@ -501,9 +502,7 @@ func compareWithReference(pattern string, inputs []string) error {
 	re, err := iregex.Parse(pattern)
 	node, refOK := refParse(pattern)
 	if err != nil {
-		var syntax *iregex.SyntaxError
-		if asSyntax(err, &syntax) &&
-			(strings.Contains(syntax.Description, "nested") || strings.Contains(syntax.Description, "expands")) {
+		if _, ok := errors.AsType[*iregex.LimitError](err); ok {
 			return nil // The reading of the limits is the library's alone.
 		}
 		if refOK {
@@ -593,7 +592,10 @@ func FuzzAgainstTheReference(f *testing.F) {
 		if err != nil {
 			var syntax *iregex.SyntaxError
 			var constraint *iregex.ConstraintError
+			var limit *iregex.LimitError
 			switch {
+			case errors.As(err, &limit):
+				_ = limit.Error()
 			case asSyntax(err, &syntax):
 				if syntax.Position < 0 || syntax.Position > utf8.RuneCountInString(pattern) {
 					t.Fatalf("position %d of %q", syntax.Position, pattern)

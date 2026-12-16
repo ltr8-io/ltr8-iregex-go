@@ -1,6 +1,7 @@
 package iregex_test
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"runtime"
@@ -138,8 +139,9 @@ func TestNothingIsRecursedDeeperThanTheNestingLimit(t *testing.T) {
 	}
 	for _, n := range []int{1001, 4000} {
 		_, err := parser.Parse(deep(n))
-		var syntax *iregex.SyntaxError
-		if !asSyntax(err, &syntax) || syntax.Description != "groups are nested too deeply" || syntax.Position != 1000 {
+		limit, ok := errors.AsType[*iregex.LimitError](err)
+		if !ok || limit.Limit != iregex.LimitNesting || limit.Bound != 1000 ||
+			limit.Description != "groups are nested too deeply" || limit.Position != 1000 {
 			t.Errorf("%d deep: %v", n, err)
 		}
 	}
@@ -226,5 +228,45 @@ func TestTheMarksAreClearedWhenTheGenerationsWrap(t *testing.T) {
 				t.Errorf("generation %d, %q: got %v", gen, input, got)
 			}
 		}
+	}
+}
+
+// Every refusal of a parse is a ParserError, of one of three types, and a limit holds its figure.
+func TestAParserErrorIsOneOfThree(t *testing.T) {
+	parser, err := iregex.NewParser(iregex.ParserOptions{MinLength: 3, MaxLength: 8192})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		pattern string
+		want    string
+		bound   int64
+	}{
+		{"[ab", "*iregex.SyntaxError", 0},
+		{"ab", "*iregex.ConstraintError", 3},
+		{strings.Repeat("(", 1001) + "a" + strings.Repeat(")", 1001), "*iregex.LimitError", 1000},
+		{"a{2147483648}", "*iregex.LimitError", 1<<31 - 1},
+		{"(a{1000}){1000}", "*iregex.LimitError", 200000},
+	} {
+		_, err := parser.Parse(tc.pattern)
+		pe, ok := errors.AsType[iregex.ParserError](err)
+		if !ok || fmt.Sprintf("%T", pe) != tc.want {
+			t.Errorf("%.20q: %T, want %s", tc.pattern, pe, tc.want)
+			continue
+		}
+		switch e := pe.(type) {
+		case *iregex.LimitError:
+			if e.Bound != tc.bound {
+				t.Errorf("%.20q: bound %d, want %d", tc.pattern, e.Bound, tc.bound)
+			}
+		case *iregex.ConstraintError:
+			if int64(e.Bound) != tc.bound {
+				t.Errorf("%.20q: bound %d, want %d", tc.pattern, e.Bound, tc.bound)
+			}
+		}
+	}
+	_, err = parser.Parse(strings.Repeat("a", 8193))
+	if c, ok := errors.AsType[*iregex.ConstraintError](err); !ok || c.Bound != 8192 {
+		t.Errorf("%v", err)
 	}
 }

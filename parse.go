@@ -127,7 +127,7 @@ func parse(p []rune) (*alt, *fault) {
 			i++
 		case '(':
 			if len(stack) > maxDepth {
-				return nil, &fault{"groups are nested too deeply", i}
+				return nil, &fault{nestingDescription, i}
 			}
 			stack = append(stack, &frame{alt: &alt{}, open: i})
 			i++
@@ -264,7 +264,7 @@ func rangeQuantifier(p []rune, q int, pc piece) (piece, int, *fault) {
 		return pc, 0, &fault{"expected a decimal quantity", q}
 	}
 	if lo > maxQuantity {
-		return pc, 0, &fault{"quantifier is too large", q}
+		return pc, 0, &fault{quantityDescription, q}
 	}
 	hi := lo
 	if i < len(p) && p[i] == ',' {
@@ -275,7 +275,7 @@ func rangeQuantifier(p []rune, q int, pc piece) (piece, int, *fault) {
 				return pc, 0, &fault{"expected a decimal quantity", q}
 			}
 			if hi > maxQuantity {
-				return pc, 0, &fault{"quantifier is too large", q}
+				return pc, 0, &fault{quantityDescription, q}
 			}
 		}
 	}

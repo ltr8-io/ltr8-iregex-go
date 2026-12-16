@@ -145,6 +145,9 @@ ready, and with a patch when it is ready itself. The steps are the hub's and the
 
 Each is easy to break silently; the test that holds it is named.
 
+- **A refusal of a parse is a `ParserError` of one of three types**, and a limit holds its figure
+  (`TestAParserErrorIsOneOfThree`). The three limits are the README's list of them, read by the
+  reader (`TestHub`).
 - **Every case of the hub's suite runs and passes**, but those that hold a lone surrogate, which a
   Go string cannot hold, and the counts are asserted (`TestHub`): 16,609 cases in 11 files, 3,317
   skipped by the contract's rule for arrays, 13,292 run. Two of the cases run are held to the

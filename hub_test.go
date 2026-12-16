@@ -1,9 +1,12 @@
 package iregex_test
 
 import (
+	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -59,6 +62,9 @@ type result struct {
 
 // judge asks the library every case of the suite in dir, or of the files named.
 func judge(dir string, only ...string) (*result, error) {
+	if readme, err := os.ReadFile(filepath.Join(dir, "README.md")); err == nil {
+		listedLimits = readLimits(string(readme))
+	}
 	s, err := readSuite(dir, only...)
 	if err != nil {
 		return nil, err
@@ -121,6 +127,12 @@ func judgeCase(c suiteCase) (failure string, zeroMax bool) {
 	}
 	re, err := parser.Parse(c.pattern.s)
 	switch {
+	case c.refused != nil && c.refused.kind == "syntax" && listedLimits[c.refused.description] != "":
+		var limit *iregex.LimitError
+		if !errors.As(err, &limit) {
+			return fmt.Sprintf("expected a limit error, got %v", err), false
+		}
+		return compareLimit(limit, c.refused), false
 	case c.refused != nil && c.refused.kind == "syntax":
 		var syntax *iregex.SyntaxError
 		if !asSyntax(err, &syntax) {
@@ -167,6 +179,52 @@ func judgeCase(c suiteCase) (failure string, zeroMax bool) {
 		}
 	}
 	return "", false
+}
+
+// listedLimits are the descriptions that the hub's README lists under "The limits", each with the
+// limit that a port names it by. A case refused for one is a *iregex.LimitError.
+var listedLimits = map[string]string{}
+
+// limitNames is the port's limit for each description that the README may list.
+var limitNames = map[string]iregex.Limit{
+	"pattern expands to too many states to compile": iregex.LimitExpansion,
+	"groups are nested too deeply":                  iregex.LimitNesting,
+	"quantifier is too large":                       iregex.LimitQuantity,
+}
+
+// readLimits reads the README's table of Refusal, Reads, What it holds and Bound, whose refusals
+// are the descriptions of the limits.
+func readLimits(readme string) map[string]string {
+	limits := map[string]string{}
+	_, after, ok := strings.Cut(readme, "\n## The limits\n")
+	if !ok {
+		return limits
+	}
+	section, _, _ := strings.Cut(after, "\n## ")
+	for _, m := range regexp.MustCompile("(?m)^\\| `([^`]+)` \\| `pattern` \\| [^|]+ \\| [^|]+ \\|$").FindAllStringSubmatch(section, -1) {
+		limits[m[1]] = string(limitNames[m[1]])
+	}
+	return limits
+}
+
+func compareLimit(e *iregex.LimitError, want *refusal) string {
+	var diffs []string
+	if e.Limit != limitNames[want.description] {
+		diffs = append(diffs, fmt.Sprintf("limit %q, want %q", e.Limit, limitNames[want.description]))
+	}
+	if e.Bound != map[iregex.Limit]int64{iregex.LimitExpansion: 200000, iregex.LimitNesting: 1000, iregex.LimitQuantity: 1<<31 - 1}[e.Limit] {
+		diffs = append(diffs, fmt.Sprintf("bound %d", e.Bound))
+	}
+	if e.Description != want.description {
+		diffs = append(diffs, fmt.Sprintf("description %q, want %q", e.Description, want.description))
+	}
+	if e.Position != want.position {
+		diffs = append(diffs, fmt.Sprintf("position %d, want %d", e.Position, want.position))
+	}
+	if e.Error() != want.message {
+		diffs = append(diffs, fmt.Sprintf("message %q, want %q", e.Error(), want.message))
+	}
+	return strings.Join(diffs, "; ")
 }
 
 func compare(e *iregex.SyntaxError, want *refusal) string {
@@ -226,6 +284,10 @@ func TestHub(t *testing.T) {
 	report(t, res)
 	t.Logf("files %d, cases %d, run %d, passed %d, skipped %d, judged by the rule for a MaxLength of 0 %d",
 		res.files, res.cases, res.run, res.passed, res.skipped, res.zeroMax)
+	if want := map[string]string{"pattern expands to too many states to compile": "EXPANSION",
+		"groups are nested too deeply": "NESTING", "quantifier is too large": "QUANTITY"}; !maps.Equal(listedLimits, want) {
+		t.Errorf("the README's limits are %v, want %v", listedLimits, want)
+	}
 	if res.files != len(wantCases) || res.cases != wantCasesTotal {
 		t.Errorf("read %d files and %d cases, want %d and %d", res.files, res.cases, len(wantCases), wantCasesTotal)
 	}
