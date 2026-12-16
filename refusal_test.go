@@ -60,10 +60,10 @@ func holdsNothing(t *testing.T, label string, err error) {
 		field := value.Type().Field(i)
 		switch field.Type.Kind() {
 		case reflect.String:
-			if field.Name != "Description" && field.Name != "Constraint" {
+			if field.Name != "Description" && field.Name != "Constraint" && field.Name != "Limit" {
 				t.Errorf("%s: the field %s is text", label, field.Name)
 			}
-		case reflect.Int:
+		case reflect.Int, reflect.Int64:
 		default:
 			t.Errorf("%s: the field %s is of kind %s", label, field.Name, field.Type.Kind())
 		}
@@ -79,6 +79,16 @@ func TestEveryRefusalHoldsNothingOfThePattern(t *testing.T) {
 		pattern := strings.ReplaceAll(tc.pattern, "@", secret)
 		_, err := parser.Parse(pattern)
 		var syntax *iregex.SyntaxError
+		var limit *iregex.LimitError
+		if errors.As(err, &limit) {
+			// The same description and position as a syntax error has, in a kind of its own.
+			if limit.Description != tc.description || limit.Error() !=
+				fmt.Sprintf("%s (at position %d)", limit.Description, limit.Position) {
+				t.Errorf("%q: %v, want the description %q", tc.pattern, limit, tc.description)
+			}
+			holdsNothing(t, tc.pattern, limit)
+			continue
+		}
 		if !errors.As(err, &syntax) {
 			t.Errorf("%q: got %v, want a syntax error", tc.pattern, err)
 			continue
@@ -93,11 +103,11 @@ func TestEveryRefusalHoldsNothingOfThePattern(t *testing.T) {
 	}
 	nested := secret + strings.Repeat("(", 1001) + "a" + strings.Repeat(")", 1001)
 	_, err = parser.Parse(nested)
-	var syntax *iregex.SyntaxError
-	if !errors.As(err, &syntax) || syntax.Description != "groups are nested too deeply" {
+	var limit *iregex.LimitError
+	if !errors.As(err, &limit) || limit.Description != "groups are nested too deeply" {
 		t.Fatalf("got %v", err)
 	}
-	holdsNothing(t, "nested", syntax)
+	holdsNothing(t, "nested", limit)
 }
 
 func TestARefusalOfALengthHoldsNothingOfThePattern(t *testing.T) {

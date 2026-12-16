@@ -7,7 +7,8 @@
 // matched with no backtracking. The package never uses package regexp.
 //
 // A pattern is at most 1,024 bytes of UTF-8 by default, and a [Parser] may raise that to 8,192.
-// Parse refuses a pattern with a [*SyntaxError] or a [*ConstraintError]; no pattern panics.
+// Parse refuses a pattern with a [*SyntaxError], a [*ConstraintError] or a [*LimitError], each a
+// [ParserError]; no pattern panics.
 //
 // This is the Go port of ltr8-iregex, a library that refuses and matches alike in several
 // languages: https://github.com/ltr8-io/ltr8-iregex.

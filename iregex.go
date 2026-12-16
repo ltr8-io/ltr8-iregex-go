@@ -69,7 +69,8 @@ type Regexp struct {
 
 // Parse reads a pattern under the defaults: at most [DefaultMaxLength] code points, and the
 // categories of package unicode. It refuses with a [*SyntaxError] a pattern that is no I-Regexp,
-// and with a [*ConstraintError] one of a length the parser declines. No pattern panics.
+// with a [*ConstraintError] one of a length the parser declines, and with a [*LimitError] one past
+// a limit. No pattern panics.
 func Parse(pattern string) (*Regexp, error) { return Parser{}.Parse(pattern) }
 
 // Parse reads a pattern. A pattern is judged in this order, and refused for the first thing wrong:
@@ -79,12 +80,12 @@ func (p Parser) Parse(pattern string) (*Regexp, error) {
 	if limit := p.minLength; units.ShorterThanCodePoints(pattern, int64(limit)) {
 		return nil, &ConstraintError{ConstraintMinLength,
 			"pattern is shorter than the minimum length of " + strconv.Itoa(limit) +
-				" in code points"}
+				" in code points", limit}
 	}
 	if limit := orDefault(p.maxLength); units.LongerThanCodePoints(pattern, int64(limit)) {
 		return nil, &ConstraintError{ConstraintMaxLength,
 			"pattern is longer than the maximum length of " + strconv.Itoa(limit) +
-				" in code points"}
+				" in code points", limit}
 	}
 	// A pattern that is no UTF-8 is refused at its first maximal subpart, counted in code points.
 	if err := units.CheckString(pattern); err != nil {
@@ -102,7 +103,7 @@ func (p Parser) Parse(pattern string) (*Regexp, error) {
 		prog, f = compile(root)
 	}
 	if f != nil {
-		return nil, &SyntaxError{f.description, f.position}
+		return nil, refusal(f)
 	}
 	return &Regexp{pattern: pattern, prog: prog, source: p.source}, nil
 }

@@ -50,6 +50,78 @@ type ConstraintError struct {
 	// Description is the reason alone: "pattern is longer than the maximum length of 1024 in code
 	// points".
 	Description string
+	// Bound is the MinLength or the MaxLength, in code points, that the pattern was held to. It is
+	// the option's figure and nothing of the pattern.
+	Bound int
+}
+
+// A Limit is a bound that no option moves: a caller must store the pattern another way, or use
+// another reader. Its text is the project's. A minor version may add one, so a switch over a Limit
+// has a default.
+type Limit string
+
+const (
+	// LimitExpansion: the pattern expands to more than 200,000 instructions, which no automaton
+	// of this library holds.
+	LimitExpansion Limit = "EXPANSION"
+	// LimitNesting: more than 1,000 groups are open at once.
+	LimitNesting Limit = "NESTING"
+	// LimitQuantity: the count of a quantifier is past 2^31 - 1.
+	LimitQuantity Limit = "QUANTITY"
+)
+
+// A LimitError is the refusal of a pattern that is past a [Limit]. The pattern is no more
+// malformed than a [*ConstraintError]'s is, and the error has the description and the position of
+// a [*SyntaxError]. It holds nothing of the pattern, so it is safe to log.
+type LimitError struct {
+	// Limit is the limit that the pattern is past.
+	Limit Limit
+	// Bound is the limit's figure: 200,000 instructions, 1,000 groups or 2^31 - 1.
+	Bound int64
+	// Description is the reason alone, as a [SyntaxError]'s is: "groups are nested too deeply".
+	Description string
+	// Position is the index of the construct refused, counted in code points from the start of the
+	// pattern, as a [SyntaxError]'s is.
+	Position int
+}
+
+// Error is the message: the description and the position, as a [*SyntaxError]'s is.
+func (e *LimitError) Error() string {
+	return e.Description + " (at position " + strconv.Itoa(e.Position) + ")"
+}
+
+// A ParserError is a refusal of a read: a [*SyntaxError], a [*ConstraintError] or a [*LimitError],
+// and no other type implements it. A caller finds any with errors.As and a pointer to a
+// ParserError. A later version may add a kind of refusal, so a type switch over a ParserError has
+// a default.
+type ParserError interface {
+	error
+	parserError()
+}
+
+func (*SyntaxError) parserError()     {}
+func (*ConstraintError) parserError() {}
+func (*LimitError) parserError()      {}
+
+// The descriptions of the three limits, which the grammar and the compiler give as faults.
+const (
+	expansionDescription = "pattern expands to too many states to compile"
+	nestingDescription   = "groups are nested too deeply"
+	quantityDescription  = "quantifier is too large"
+)
+
+// refusal is the error of a fault: a [LimitError] where its description is a limit's, and a
+// [SyntaxError] else.
+func refusal(f *fault) error {
+	switch f.description {
+	case expansionDescription:
+		return &LimitError{LimitExpansion, maxInstructions, f.description, f.position}
+	case nestingDescription:
+		return &LimitError{LimitNesting, maxDepth, f.description, f.position}
+	case quantityDescription:
+		return &LimitError{LimitQuantity, maxQuantity, f.description, f.position}
+	}
+	return &SyntaxError{f.description, f.position}
 }
 
 // Error is the description.

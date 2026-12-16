@@ -58,7 +58,7 @@ func compile(root *alt) (*program, *fault) {
 	c := &compiler{cost: 1}
 	c.emitAlt(root)
 	if c.failed {
-		return nil, &fault{"pattern expands to too many states to compile", c.failPos}
+		return nil, &fault{expansionDescription, c.failPos}
 	}
 	c.prog = append(c.prog, inst{op: opMatch})
 	if int64(len(c.prog)) != c.cost {
