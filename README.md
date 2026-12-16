@@ -390,11 +390,11 @@ run the script, and never skip.
 ## Issues and contributions
 
 This library is the Go port of the ltr8-iregex project, whose hub is
-[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches
-alike, and the same version number means the same behaviour in each. Alike is defined by the
-project's conformance suite, kept at the hub: this library passes every case of it, at the hub
-commit its file `SUITE_PIN` names, but the cases that hold a lone surrogate, which no Go string can
-hold, and for the
+[ltr8-io/ltr8-iregex](https://github.com/ltr8-io/ltr8-iregex). Every port refuses and matches alike,
+and the ports agree on `MAJOR.MINOR`, and the patch is each port's own: every port at one
+`MAJOR.MINOR` gives the same behaviour. Alike is defined by the project's conformance suite, kept at
+the hub: this library passes every case of it, at the hub commit its file `SUITE_PIN` names, but the
+cases that hold a lone surrogate, which no Go string can hold, and for the
 [differences the hub lists](https://github.com/ltr8-io/ltr8-iregex/blob/main/docs/differences.md).
 The project's documentation is published at https://ltr8.io.
 

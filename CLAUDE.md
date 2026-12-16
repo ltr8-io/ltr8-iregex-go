@@ -35,8 +35,8 @@ Of the project's rules, three bear on every change here:
   `Refs ltr8-io/ltr8-iregex#N` and never close. A change of prose alone, the README, `CLAUDE.md` or
   a comment, needs no issue. Issues are off in this repository, and third parties cannot open pull
   requests here (`CONTRIBUTING.md`): a change is made in every port at once.
-- **The version is the project's.** The same number means the same behaviour in every port. No file
-  here holds one: a Go module's version is its tag, and the owner agrees one first.
+- **The `MAJOR.MINOR` is the project's**, the same in every port, and the patch is this port's own.
+  No file here holds a version: a Go module's version is its tag, and the owner agrees one first.
 
 ## History
 
@@ -55,7 +55,8 @@ a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.0`, 
 version, with no `replace`, and nothing else: that module has no dependency, so `go.sum` holds it
 alone. CI and the differential harness fetch it from its repository, with
 `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and no proxy: ltr8.io serves the go-import for it. **No
-Go tag is made until every port of ltr8-iregex is ready**.
+Go tag is made until a minor or major version has every port of ltr8-iregex ready, or a patch has
+this port ready**.
 
 The hub's differential harness builds this port with the dependency: its `run.py`, in
 `conformance/differential/`, sets `GOPRIVATE`, `GOFLAGS=-mod=mod` and `GOWORK=off`, and replaces
@@ -122,8 +123,9 @@ hold it for a review, and Go's module proxy keeps for good the first copy it is 
 is made here before that word, and **nothing asks the proxy or pkg.go.dev for this module**: no
 `go get`, `go install`, `go list -m` or `go mod download` of its path.
 `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` is set in every command, and stays until the first
-release. A Go port is tagged only when every port of the project is ready. The steps are the hub's
-and the standards' `docs/port-setup.md`, Go.
+release. A Go port is tagged with a minor or major version only when every port of the project is
+ready, and with a patch when it is ready itself. The steps are the hub's and the standards'
+`docs/port-setup.md`, Go.
 
 ## Conventions
 
