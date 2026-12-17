@@ -54,10 +54,9 @@ in code points, which read no octet where the length in octets settles it; `Chec
 `ByteIndexInString` and `Escape` to cut and show a bad source's answer; and `CodePointName` to name
 a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.1`, the released
 version, with no `replace`, and nothing else: that module has no dependency, so `go.sum` holds it
-alone. CI and the differential harness fetch it from its repository, with
-`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and no proxy: ltr8.io serves the go-import for it. **No
-Go tag is made until a minor or major version has every port of ltr8-iregex ready, or a patch has
-this port ready**.
+alone. CI fetches it as a user's build does, through the proxy and the checksum database: ltr8.io
+serves the go-import for it. The hub's harness still sets `GOPRIVATE`. **No Go tag is made until a
+minor or major version has every port of ltr8-iregex ready, or a patch has this port ready**.
 
 The hub's differential harness builds this port with the dependency: its `run.py`, in
 `conformance/differential/`, sets `GOPRIVATE`, `GOFLAGS=-mod=mod` and `GOWORK=off`, and replaces
@@ -72,7 +71,6 @@ shown by units' `Escape`.
 **This list is the CI job, in order** (`.github/workflows/ci.yml`).
 
 ```bash
-export GOPRIVATE='github.com/ltr8-io/*,ltr8.io/*'   # every go command, as CI sets it
 ./scripts/fetch-suite.sh           # the conformance suite, into .suite/, at SUITE_PIN
 test -z "$(gofmt -l .)"
 go mod tidy -diff
@@ -121,12 +119,9 @@ line. CI is matched to the head commit: `gh run list --commit "$(git rev-parse H
 
 A release waits for the owner's word. **A tag `vX.Y.Z` is the release**: there is no registry to
 hold it for a review, and Go's module proxy keeps for good the first copy it is asked for. So no tag
-is made here before that word, and **nothing asks the proxy or pkg.go.dev for this module**: no
-`go get`, `go install`, `go list -m` or `go mod download` of its path.
-`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` is set in every command, and stays until the standards'
-setup notes take it out. A Go port is tagged with a minor or major version only when every port of
-the project is ready, and with a patch when it is ready itself. The steps are the hub's and the
-standards' `docs/port-setup.md`, Go.
+is made here before that word, and a tag is never moved or used again. A Go port is tagged with a
+minor or major version only when every port of the project is ready, and with a patch when it is
+ready itself. The steps are the hub's and the standards' `docs/port-setup.md`, Go.
 
 ## Conventions
 
