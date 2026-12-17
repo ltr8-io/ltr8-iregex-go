@@ -26,9 +26,6 @@ jobs:
     env:
       # The Go that is tested is the one installed, and never one that Go fetches for itself.
       GOTOOLCHAIN: local
-      # Nothing asks a proxy for a module of the family: ltr8.io/unicode-units is fetched from its
-      # repository, at the version that go.mod names.
-      GOPRIVATE: github.com/ltr8-io/*,ltr8.io/*
     steps:
       - uses: actions/checkout@v7
 
