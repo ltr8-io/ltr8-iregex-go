@@ -3,7 +3,9 @@
 What each version of `ltr8.io/iregex` changed. Its `MAJOR.MINOR` is the project's, the same in every
 port; its patch is this port's own.
 
-## Unreleased
+## 1.1.0 - 2026-12-17
+
+The first release of this port.
 
 - Added: `*LimitError`, the refusal of a pattern past a limit no option moves: an expansion to more
   than 200,000 instructions, groups nested more than 1,000 deep, and a quantifier's count past 2^31
@@ -44,6 +46,5 @@ port; its patch is this port's own.
 - The message of a `*CategoryError` escapes the source's answer by the units library's set, as every
   port's quotation does, where it wrote its own escapes: a byte that is no UTF-8 shows as U+FFFD
   where it showed as `\xNN`, and the code point is named by `units.CodePointName`.
-- The package depends on ltr8-unicode-units-go (`ltr8.io/unicode-units`, `v1.0.0`), for the length,
-  the first octet that is no UTF-8 and the name of a code point, and on nothing else. It is fetched
-  from its repository, with `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*`.
+- The package depends on ltr8-unicode-units-go (`ltr8.io/unicode-units`, `v1.0.1`), for the length,
+  the first octet that is no UTF-8 and the name of a code point, and on nothing else.

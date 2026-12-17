@@ -51,7 +51,7 @@ units answer. It uses `LongerThanCodePoints` and `ShorterThanCodePoints` for the
 in code points, which read no octet where the length in octets settles it; `CheckString` and
 `CodePointIndexInString` to refuse a pattern that is no UTF-8 at its position in code points;
 `ByteIndexInString` and `Escape` to cut and show a bad source's answer; and `CodePointName` to name
-a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.0`, the released
+a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.1`, the released
 version, with no `replace`, and nothing else: that module has no dependency, so `go.sum` holds it
 alone. CI and the differential harness fetch it from its repository, with
 `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and no proxy: ltr8.io serves the go-import for it. **No
