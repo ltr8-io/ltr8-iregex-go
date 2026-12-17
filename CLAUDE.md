@@ -36,7 +36,8 @@ Of the project's rules, three bear on every change here:
   a comment, needs no issue. Issues are off in this repository, and third parties cannot open pull
   requests here (`CONTRIBUTING.md`): a change is made in every port at once.
 - **The `MAJOR.MINOR` is the project's**, the same in every port, and the patch is this port's own.
-  No file here holds a version: a Go module's version is its tag, and the owner agrees one first.
+  No file of the build holds this module's version:
+  a Go module's version is its tag, and the owner agrees one first.
 
 ## History
 
@@ -51,7 +52,7 @@ units answer. It uses `LongerThanCodePoints` and `ShorterThanCodePoints` for the
 in code points, which read no octet where the length in octets settles it; `CheckString` and
 `CodePointIndexInString` to refuse a pattern that is no UTF-8 at its position in code points;
 `ByteIndexInString` and `Escape` to cut and show a bad source's answer; and `CodePointName` to name
-a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.0`, the released
+a code point in that message. `go.mod` requires `ltr8.io/unicode-units v1.0.1`, the released
 version, with no `replace`, and nothing else: that module has no dependency, so `go.sum` holds it
 alone. CI and the differential harness fetch it from its repository, with
 `GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and no proxy: ltr8.io serves the go-import for it. **No
@@ -122,10 +123,10 @@ A release waits for the owner's word. **A tag `vX.Y.Z` is the release**: there i
 hold it for a review, and Go's module proxy keeps for good the first copy it is asked for. So no tag
 is made here before that word, and **nothing asks the proxy or pkg.go.dev for this module**: no
 `go get`, `go install`, `go list -m` or `go mod download` of its path.
-`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` is set in every command, and stays until the first
-release. A Go port is tagged with a minor or major version only when every port of the project is
-ready, and with a patch when it is ready itself. The steps are the hub's and the standards'
-`docs/port-setup.md`, Go.
+`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` is set in every command, and stays until the standards'
+setup notes take it out. A Go port is tagged with a minor or major version only when every port of
+the project is ready, and with a patch when it is ready itself. The steps are the hub's and the
+standards' `docs/port-setup.md`, Go.
 
 ## Conventions
 

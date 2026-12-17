@@ -20,18 +20,17 @@ It is the Go port of the ltr8-iregex project, whose hub is
 alike, by RFC 9485 and the project's conformance suite. The documentation of the ltr8 libraries is
 published at https://ltr8.io.
 
-Nothing is released yet.
+```
+go get ltr8.io/iregex@v1.1.0
+```
 
 ## Requirements
 
 Go 1.26 or later. The package uses the standard library and one module of the ltr8 family,
 ltr8-unicode-units-go (`ltr8.io/unicode-units`), which counts a pattern's length in code points and
-finds where the octets of a pattern that is no UTF-8 are cut. **The dependency is the released
-version**: `go.mod` requires `ltr8.io/unicode-units v1.0.0`, with no `replace`. It is fetched from
-its repository, which `ltr8.io` names by a `go-import` tag, with
-`GOPRIVATE=github.com/ltr8-io/*,ltr8.io/*` and never from a proxy: `go get`, `go mod download` and
-`go list -m` of an `ltr8.io` path take that variable too. That module depends on nothing, so
-`go.sum` holds it alone.
+finds where the octets of a pattern that is no UTF-8 are cut. `go.mod` requires
+`ltr8.io/unicode-units v1.0.1`, with no `replace`. That module depends on nothing, so `go.sum`
+holds it alone.
 
 The package's name is `iregex`, the last element of its import path:
 
@@ -383,7 +382,6 @@ A panic of the function itself propagates unchanged.
 ## Building
 
 ```sh
-export GOPRIVATE='github.com/ltr8-io/*,ltr8.io/*'   # ltr8-unicode-units, from its repository
 ./scripts/fetch-suite.sh    # the project's conformance suite, into .suite/, at SUITE_PIN
 test -z "$(gofmt -l .)"
 go mod tidy -diff
